@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://game/world/downtown/assets/meshes/bldg_surya_one_tower.res" id="1_t4oof"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ecjex"]
+size = Vector3(17, 46.8, 22)
+
+[node name="Bldg_SuryaOneTower" type="Node3D" unique_id=630762131]
+
+[node name="BuildingCollision" type="StaticBody3D" parent="." unique_id=415284757]
+
+[node name="@CollisionShape3D@53" type="CollisionShape3D" parent="BuildingCollision" unique_id=1247016855]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.5, 23.4, 0)
+shape = SubResource("BoxShape3D_ecjex")
+
+[node name="BuildingMesh" type="MeshInstance3D" parent="." unique_id=723235251]
+mesh = ExtResource("1_t4oof")

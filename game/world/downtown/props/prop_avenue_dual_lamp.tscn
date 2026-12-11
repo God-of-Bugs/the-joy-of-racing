@@ -1,0 +1,26 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://game/world/downtown/assets/meshes/prop_avenue_dual_lamp.res" id="1_wg7mj"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ves15"]
+size = Vector3(0.32, 5, 0.32)
+
+[node name="Prop_AvenueDualLamp" type="Node3D" unique_id=1856559790]
+
+[node name="PropCollision" type="StaticBody3D" parent="." unique_id=1465250868]
+
+[node name="@CollisionShape3D@67" type="CollisionShape3D" parent="PropCollision" unique_id=2126012956]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, 0)
+shape = SubResource("BoxShape3D_ves15")
+
+[node name="MedianSpotLight" type="SpotLight3D" parent="." unique_id=516607758 groups=["street_lights"]]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 6.35, 0)
+light_color = Color(1, 0.8, 0.48, 1)
+light_energy = 5.5
+spot_range = 17.5
+spot_angle = 74.0
+spot_angle_attenuation = 0.65
+
+[node name="PropMesh" type="MeshInstance3D" parent="." unique_id=868643974]
+cast_shadow = 0
+mesh = ExtResource("1_wg7mj")

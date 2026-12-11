@@ -1,0 +1,577 @@
+## Decoupled vehicle controller for Stage 1 Street City (foundation for Stage 2 RaceVehicleController).
+## Inherits chassis/rig visuals cleanly without coupling to legacy progression or dialogue UI.
+class_name StreetVehicle
+extends CharacterBody3D
+
+const StreetSettings := preload("res://game/core/street_settings.gd")
+
+signal driver_entered(driver: Node3D)
+signal driver_exited(driver: Node3D)
+signal notice_requested(message: String)
+
+@export_group("Handling")
+@export var max_forward_speed: float = 21.5
+@export var max_reverse_speed: float = 7.5
+@export var accel_rate: float = 14.5
+@export var reverse_accel_rate: float = 8.5
+@export var brake_rate: float = 25.5
+@export var handbrake_rate: float = 29.0
+@export var coast_drag: float = 2.2
+@export var max_steer_rad: float = 0.52
+@export var steer_speed: float = 6.2
+@export var steer_return_speed: float = 8.8
+@export var turn_response: float = 2.8
+@export var handbrake_turn_boost: float = 1.26
+@export var lateral_grip: float = 14.2
+@export var handbrake_lateral_grip: float = 7.4
+@export var reverse_engage_delay: float = 0.25
+@export var max_exit_speed: float = 1.6
+
+@export_group("Camera")
+@export var camera_follow_lerp: float = 8.5
+@export var camera_mouse_sens: float = 0.002
+
+const INTERACT_COOLDOWN := 0.35
+const CURB_STEP_HEIGHT := 0.18
+const WHEEL_RADIUS := 0.33
+const BASE_SPRING_LENGTH := 4.8
+const MIN_SPRING_LENGTH := 1.05
+const CAMERA_SPHERE_RADIUS := 0.22
+
+@onready var chassis_visual: Node3D = $ChassisVisual
+@onready var wheel_fl_pivot: Node3D = $ChassisVisual/Wheel_FL_Pivot
+@onready var wheel_fr_pivot: Node3D = $ChassisVisual/Wheel_FR_Pivot
+@onready var wheel_fl: Node3D = $ChassisVisual/Wheel_FL_Pivot/Wheel_FL
+@onready var wheel_fr: Node3D = $ChassisVisual/Wheel_FR_Pivot/Wheel_FR
+@onready var wheel_rl: Node3D = $ChassisVisual/Wheel_RL
+@onready var wheel_rr: Node3D = $ChassisVisual/Wheel_RR
+@onready var tail_light_mesh: MeshInstance3D = get_node_or_null("ChassisVisual/TailLightBar") as MeshInstance3D
+@onready var head_light_l_mesh: MeshInstance3D = get_node_or_null("ChassisVisual/Headlight_L") as MeshInstance3D
+@onready var head_light_r_mesh: MeshInstance3D = get_node_or_null("ChassisVisual/Headlight_R") as MeshInstance3D
+@onready var head_light_spot: SpotLight3D = get_node_or_null("ChassisVisual/HeadLightBeam") as SpotLight3D
+@onready var head_light_spot_r: SpotLight3D = get_node_or_null("ChassisVisual/HeadLightBeam_R") as SpotLight3D
+@onready var door_left: Interactable = $DoorInteractable_Left
+@onready var door_right: Interactable = $DoorInteractable_Right
+@onready var cam_pivot: Node3D = $VehicleCameraPivot
+@onready var cam_spring: SpringArm3D = $VehicleCameraPivot/SpringArm3D
+@onready var cam: Camera3D = $VehicleCameraPivot/SpringArm3D/Camera3D
+@onready var drive_hud: CanvasLayer = get_node_or_null("DrivingHUD") as CanvasLayer
+
+var is_occupied: bool = false
+var _driver: CharacterBody3D = null
+var _forward_speed: float = 0.0
+var _prev_forward_speed: float = 0.0
+var _longitudinal_accel: float = 0.0
+var _reverse_hold_timer: float = 0.0
+var _hud_is_reverse: bool = false
+var _hud_handbrake_active: bool = false
+var _steer_angle: float = 0.0
+var _wheel_spin: float = 0.0
+var _orbit_yaw_offset: float = 0.0
+var _orbit_pitch: float = -0.18
+var _chase_world_yaw: float = 0.0
+var _prev_car_yaw: float = 0.0
+var _current_spring_len: float = BASE_SPRING_LENGTH
+var _wall_blocked_normal: Vector3 = Vector3.ZERO
+var _mouse_look_idle_time: float = 99.0
+var _last_toggle_time: float = -10.0
+var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
+var _tail_mat: StandardMaterial3D = null
+var _headlight_mats: Array[StandardMaterial3D] = []
+var _last_lights_occupied: int = -1
+var _last_lights_braking: int = -1
+var _ground_ray_query: PhysicsRayQueryParameters3D = null
+var _cam_ray_query: PhysicsRayQueryParameters3D = null
+var _ray_excl: Array[RID] = []
+
+
+func _exit_tree() -> void:
+	_ground_ray_query = null
+	_cam_ray_query = null
+	_ray_excl.clear()
+	_headlight_mats.clear()
+	_tail_mat = null
+
+
+func _ready() -> void:
+	add_to_group("vehicle")
+	_setup_inputs()
+	floor_snap_length = 0.35
+	floor_max_angle = deg_to_rad(30.0)
+	_chase_world_yaw = rotation.y
+	_prev_car_yaw = rotation.y
+
+	if cam_spring:
+		cam_spring.add_excluded_object(get_rid())
+		if cam_spring.shape == null:
+			var cam_sphere := SphereShape3D.new()
+			cam_sphere.radius = CAMERA_SPHERE_RADIUS
+			cam_spring.shape = cam_sphere
+		cam_spring.spring_length = BASE_SPRING_LENGTH
+	if cam:
+		cam.current = false
+
+	for door in [door_left, door_right]:
+		if door:
+			door.prompt_text = "Enter Vehicle"
+			door.show_narrative_feedback = false
+			if not door.interacted.is_connected(_on_door_interacted):
+				door.interacted.connect(_on_door_interacted)
+
+	if tail_light_mesh and tail_light_mesh.get_active_material(0):
+		_tail_mat = tail_light_mesh.get_active_material(0).duplicate() as StandardMaterial3D
+		tail_light_mesh.material_override = _tail_mat
+
+	_headlight_mats.clear()
+	for hm in [head_light_l_mesh, head_light_r_mesh]:
+		if hm:
+			var hmat := hm.material_override as StandardMaterial3D
+			if not hmat and hm.get_active_material(0):
+				hmat = hm.get_active_material(0).duplicate() as StandardMaterial3D
+				hm.material_override = hmat
+			if hmat:
+				_headlight_mats.append(hmat)
+
+	_ray_excl = [get_rid()]
+	_ground_ray_query = PhysicsRayQueryParameters3D.new()
+	_ground_ray_query.collision_mask = 1
+	_ground_ray_query.exclude = _ray_excl
+	_cam_ray_query = PhysicsRayQueryParameters3D.new()
+	_cam_ray_query.collision_mask = 1
+	_cam_ray_query.exclude = _ray_excl
+
+	_update_driving_hud()
+	_update_lights(false)
+
+
+func _setup_inputs() -> void:
+	var fallback := {
+		"move_forward": KEY_W,
+		"move_back": KEY_S,
+		"move_left": KEY_A,
+		"move_right": KEY_D,
+		"interact": KEY_E,
+		"handbrake": KEY_SPACE,
+	}
+	for action in fallback:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+			var ev := InputEventKey.new()
+			ev.physical_keycode = fallback[action]
+			InputMap.action_add_event(action, ev)
+
+
+func _on_door_interacted(by: Node) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _last_toggle_time < INTERACT_COOLDOWN:
+		return
+	if is_occupied or not (by is CharacterBody3D):
+		return
+	enter_vehicle(by as CharacterBody3D)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_occupied or not is_inside_tree() or get_tree().paused:
+		return
+
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var eff_sens := StreetSettings.get_effective_mouse_sens(camera_mouse_sens)
+		_orbit_yaw_offset = wrapf(_orbit_yaw_offset - event.relative.x * eff_sens, -PI, PI)
+		_orbit_pitch = clampf(_orbit_pitch - event.relative.y * eff_sens, deg_to_rad(-34.0), deg_to_rad(6.0))
+		_mouse_look_idle_time = 0.0
+
+	if event.is_action_pressed("interact"):
+		var now := Time.get_ticks_msec() / 1000.0
+		if now - _last_toggle_time >= INTERACT_COOLDOWN:
+			attempt_exit()
+			get_viewport().set_input_as_handled()
+
+
+func enter_vehicle(player: CharacterBody3D) -> void:
+	if is_occupied or not player:
+		return
+	_last_toggle_time = Time.get_ticks_msec() / 1000.0
+	_driver = player
+	is_occupied = true
+	_orbit_yaw_offset = 0.0
+	_orbit_pitch = -0.18
+	_chase_world_yaw = rotation.y
+	_prev_car_yaw = rotation.y
+	_current_spring_len = BASE_SPRING_LENGTH
+	_mouse_look_idle_time = 99.0
+	_hud_is_reverse = false
+	_hud_handbrake_active = false
+
+	if cam_spring:
+		cam_spring.add_excluded_object(player.get_rid())
+		cam_spring.spring_length = BASE_SPRING_LENGTH
+	_ray_excl = [get_rid(), player.get_rid()]
+	_cam_ray_query.exclude = _ray_excl
+	_ground_ray_query.exclude = _ray_excl
+
+	if player.has_method("set_vehicle_mode"):
+		player.set_vehicle_mode(true)
+	else:
+		player.set_player_control_enabled(false)
+		player.visible = false
+
+	for door in [door_left, door_right]:
+		if door:
+			door.prompt_text = ""
+
+	if cam_pivot:
+		cam_pivot.rotation = Vector3(_orbit_pitch, 0.0, 0.0)
+	if cam:
+		cam.make_current()
+
+	_update_driving_hud()
+	_update_lights(false)
+	driver_entered.emit(_driver)
+
+
+func attempt_exit() -> bool:
+	if not is_occupied or not _driver:
+		return false
+	if absf(_forward_speed) > max_exit_speed:
+		notice_requested.emit("Slow down before exiting the vehicle.")
+		return false
+	var exit_xform := _find_safe_exit_transform()
+	if exit_xform == Transform3D.IDENTITY:
+		notice_requested.emit("Exit blocked — move to clearer space.")
+		return false
+	_exit_vehicle_at(exit_xform)
+	return true
+
+
+func _exit_vehicle_at(exit_xform: Transform3D) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	_last_toggle_time = now
+	is_occupied = false
+	_steer_angle = 0.0
+	_forward_speed = 0.0
+	velocity = Vector3.ZERO
+
+	var driver := _driver
+	_driver = null
+	_ray_excl = [get_rid()]
+	_cam_ray_query.exclude = _ray_excl
+	_ground_ray_query.exclude = _ray_excl
+
+	if driver:
+		add_collision_exception_with(driver)
+		driver.global_position = exit_xform.origin
+		driver.velocity = Vector3.ZERO
+		if "_last_interact_time" in driver:
+			driver._last_interact_time = now
+		if driver.has_method("set_vehicle_mode"):
+			driver.set_vehicle_mode(false)
+		else:
+			driver.visible = true
+			driver.set_player_control_enabled(true)
+
+		if is_inside_tree():
+			var d_ref := driver
+			get_tree().create_timer(0.25).timeout.connect(func():
+				if is_instance_valid(self) and is_instance_valid(d_ref):
+					remove_collision_exception_with(d_ref)
+			)
+
+		var p_model := driver.get_node_or_null("Model") as Node3D
+		if p_model:
+			p_model.rotation.y = rotation.y
+		var p_pivot := driver.get_node_or_null("CameraPivot") as Node3D
+		if p_pivot:
+			p_pivot.rotation = Vector3(-0.08, _chase_world_yaw + _orbit_yaw_offset, 0.0)
+		var p_cam := driver.get_node_or_null("CameraPivot/SpringArm3D/Camera3D") as Camera3D
+		if p_cam:
+			p_cam.make_current()
+
+	for door in [door_left, door_right]:
+		if door:
+			door.prompt_text = "Enter Vehicle"
+
+	_update_driving_hud()
+	_update_lights(false)
+	driver_exited.emit(driver)
+
+
+func _find_safe_exit_transform() -> Transform3D:
+	if not is_inside_tree() or not get_world_3d():
+		return Transform3D(Basis.IDENTITY, global_position + Vector3(-1.55, 0.9, 0.0))
+
+	var space := get_world_3d().direct_space_state
+	var candidates := [
+		Vector3(-1.65, 0.2, 0.0),
+		Vector3(1.65, 0.2, 0.0),
+		Vector3(-1.65, 0.2, 1.3),
+		Vector3(1.65, 0.2, 1.3),
+		Vector3(0.0, 0.2, 3.1),
+		Vector3(0.0, 0.2, -3.1),
+	]
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.40
+	cap.height = 1.62
+	var excl: Array[RID] = [get_rid()]
+	if _driver:
+		excl.append(_driver.get_rid())
+
+	for local_off: Vector3 in candidates:
+		var world_xy := to_global(local_off)
+		var q_floor := PhysicsRayQueryParameters3D.create(
+			Vector3(world_xy.x, global_position.y + 1.6, world_xy.z),
+			Vector3(world_xy.x, global_position.y - 2.0, world_xy.z)
+		)
+		q_floor.collision_mask = 1
+		q_floor.exclude = excl
+		var floor_hit := space.intersect_ray(q_floor)
+		if floor_hit.is_empty():
+			continue
+		var feet_y: float = floor_hit.position.y
+		if absf(feet_y - global_position.y) > 0.65:
+			continue
+		var capsule_pos := Vector3(world_xy.x, feet_y + 0.95, world_xy.z)
+		var shape_q := PhysicsShapeQueryParameters3D.new()
+		shape_q.shape = cap
+		shape_q.transform = Transform3D(Basis.IDENTITY, capsule_pos)
+		shape_q.collision_mask = 1
+		shape_q.exclude = excl
+		if space.intersect_shape(shape_q, 1).is_empty():
+			return Transform3D(Basis.IDENTITY, capsule_pos)
+
+	return Transform3D.IDENTITY
+
+
+func _physics_process(delta: float) -> void:
+	_apply_grounding_gravity(delta)
+	var paused := is_inside_tree() and get_tree().paused
+	var braking_visual := false
+	var prev_speed := _forward_speed
+	var active_grip := lateral_grip
+	_hud_handbrake_active = false
+
+	if is_occupied and not paused:
+		var throttle := Input.get_action_strength("move_forward") - Input.get_action_strength("move_back")
+		var steer_in := Input.get_action_strength("move_left") - Input.get_action_strength("move_right")
+		var handbrake := Input.is_action_pressed("handbrake")
+		_hud_handbrake_active = handbrake
+
+		var speed_ratio := clampf(absf(_forward_speed) / maxf(max_forward_speed, 0.01), 0.0, 1.0)
+		var active_steer_rate := lerpf(steer_speed, 3.6, speed_ratio) if absf(steer_in) > 0.05 else steer_return_speed
+		_steer_angle = lerpf(_steer_angle, steer_in * max_steer_rad, clampf(active_steer_rate * delta, 0.0, 1.0))
+
+		if handbrake:
+			_forward_speed = move_toward(_forward_speed, 0.0, handbrake_rate * delta)
+			braking_visual = true
+			active_grip = handbrake_lateral_grip
+			_hud_is_reverse = _forward_speed < -0.15
+		elif throttle > 0.05:
+			_reverse_hold_timer = 0.0
+			if _forward_speed < -0.35:
+				_forward_speed = move_toward(_forward_speed, 0.0, brake_rate * delta)
+				braking_visual = true
+				_hud_is_reverse = true
+			else:
+				_hud_is_reverse = false
+				var fwd_ratio := clampf(maxf(_forward_speed, 0.0) / maxf(max_forward_speed, 0.01), 0.0, 1.0)
+				var torque_mult := lerpf(1.22, 0.62, pow(fwd_ratio, 0.85))
+				_forward_speed = move_toward(_forward_speed, throttle * max_forward_speed, accel_rate * torque_mult * delta)
+		elif throttle < -0.05:
+			if _forward_speed > 0.35:
+				_forward_speed = move_toward(_forward_speed, 0.0, brake_rate * delta)
+				_reverse_hold_timer = reverse_engage_delay
+				braking_visual = true
+				_hud_is_reverse = false
+			elif _reverse_hold_timer > 0.0:
+				_forward_speed = 0.0
+				_reverse_hold_timer = maxf(0.0, _reverse_hold_timer - delta)
+				braking_visual = true
+				_hud_is_reverse = false
+			else:
+				_forward_speed = move_toward(_forward_speed, throttle * max_reverse_speed, reverse_accel_rate * delta)
+				braking_visual = true
+				_hud_is_reverse = true
+		else:
+			_reverse_hold_timer = 0.0
+			_forward_speed = move_toward(_forward_speed, 0.0, coast_drag * delta)
+			_hud_is_reverse = _forward_speed < -0.15
+
+		if throttle >= -0.05 and absf(_forward_speed) > 8.0 and absf(_steer_angle) > 0.12:
+			_forward_speed = move_toward(_forward_speed, 0.0, (absf(_steer_angle) / maxf(max_steer_rad, 0.01)) * speed_ratio * 1.45 * delta)
+
+		if absf(_forward_speed) > 0.20:
+			var speed_factor := clampf(absf(_forward_speed) / 3.2, 0.0, 1.0)
+			var high_speed_damp := lerpf(1.05, 0.44, pow(speed_ratio, 1.05))
+			var hb_mult := handbrake_turn_boost if (handbrake and absf(_forward_speed) > 3.5) else 1.0
+			var reverse_sign := 1.0 if _forward_speed >= 0.0 else -1.0
+			rotation.y += (_steer_angle / maxf(max_steer_rad, 0.01)) * turn_response * speed_factor * high_speed_damp * hb_mult * reverse_sign * delta
+		elif _wall_blocked_normal != Vector3.ZERO and absf(steer_in) > 0.1 and absf(throttle) > 0.05:
+			rotation.y += steer_in * 0.95 * (1.0 if throttle >= 0.0 else -1.0) * delta
+	else:
+		_reverse_hold_timer = 0.0
+		_steer_angle = lerpf(_steer_angle, 0.0, clampf(steer_return_speed * delta, 0.0, 1.0))
+		_forward_speed = move_toward(_forward_speed, 0.0, handbrake_rate * 0.65 * delta)
+
+	var forward_dir := -transform.basis.z
+	var blended_horiz := Vector3(velocity.x, 0.0, velocity.z).lerp(forward_dir * _forward_speed, clampf(active_grip * delta, 0.0, 1.0))
+	if _wall_blocked_normal != Vector3.ZERO and is_occupied and not paused:
+		blended_horiz += _wall_blocked_normal * 0.75
+	velocity.x = blended_horiz.x
+	velocity.z = blended_horiz.z
+
+	_try_curb_step_up(delta)
+	move_and_slide()
+
+	_wall_blocked_normal = Vector3.ZERO
+	var col_count := get_slide_collision_count()
+	if col_count > 0:
+		var wall_n_sum := Vector3.ZERO
+		for i in range(col_count):
+			var n := get_slide_collision(i).get_normal()
+			if absf(n.y) < 0.5:
+				wall_n_sum += Vector3(n.x, 0.0, n.z)
+		if wall_n_sum.length_squared() > 0.001:
+			_wall_blocked_normal = wall_n_sum.normalized()
+		var post_fwd := Vector2(velocity.x, velocity.z).dot(Vector2(forward_dir.x, forward_dir.z))
+		if absf(post_fwd) < absf(_forward_speed) * 0.85:
+			_forward_speed = post_fwd
+
+	_longitudinal_accel = lerpf(_longitudinal_accel, (_forward_speed - prev_speed) / maxf(delta, 0.001), clampf(10.0 * delta, 0.0, 1.0))
+	_prev_forward_speed = _forward_speed
+
+	if is_occupied and _driver and is_instance_valid(_driver):
+		_driver.global_position = global_position + Vector3(0.0, 0.75, 0.0)
+
+	_update_visual_rig(delta, braking_visual)
+	_update_camera(delta)
+	_update_driving_hud()
+
+
+func _apply_grounding_gravity(delta: float) -> void:
+	if is_on_floor():
+		velocity.y = 0.0
+		return
+	if is_inside_tree() and get_world_3d():
+		var space := get_world_3d().direct_space_state
+		_ground_ray_query.from = global_position + Vector3(0.0, 0.8, 0.0)
+		_ground_ray_query.to = global_position + Vector3(0.0, -3.0, 0.0)
+		var hit := space.intersect_ray(_ground_ray_query)
+		if hit.is_empty():
+			velocity.y = 0.0
+			return
+		var surface_y: float = hit.position.y
+		if global_position.y < surface_y - 0.08:
+			global_position.y = surface_y + 0.01
+			velocity.y = 0.0
+			return
+	velocity.y -= _gravity * delta
+
+
+func _try_curb_step_up(delta: float) -> void:
+	var horiz := Vector3(velocity.x, 0.0, velocity.z)
+	if not is_on_floor() or horiz.length_squared() < 0.02:
+		return
+	var step_dist := horiz * delta
+	if test_move(global_transform, step_dist):
+		var up_xf := global_transform.translated(Vector3(0.0, CURB_STEP_HEIGHT, 0.0))
+		if not test_move(up_xf, step_dist):
+			var down_col := KinematicCollision3D.new()
+			if test_move(up_xf.translated(step_dist), Vector3(0.0, -CURB_STEP_HEIGHT, 0.0), down_col):
+				var new_y := up_xf.origin.y + down_col.get_travel().y
+				if new_y > global_position.y:
+					global_position.y = new_y
+
+
+func _update_visual_rig(delta: float, braking: bool) -> void:
+	if wheel_fl_pivot:
+		wheel_fl_pivot.rotation.y = _steer_angle
+	if wheel_fr_pivot:
+		wheel_fr_pivot.rotation.y = _steer_angle
+	_wheel_spin = wrapf(_wheel_spin - (_forward_speed / WHEEL_RADIUS) * delta, -TAU, TAU)
+	for w in [wheel_fl, wheel_fr, wheel_rl, wheel_rr]:
+		if w:
+			w.rotation.x = _wheel_spin
+	if chassis_visual:
+		var accel_pitch := clampf((_longitudinal_accel / 18.0) * 0.024, -0.028, 0.022)
+		if braking and absf(_forward_speed) < 0.35:
+			accel_pitch = 0.0
+		var turn_roll := (_steer_angle / maxf(max_steer_rad, 0.01)) * clampf(_forward_speed / 12.0, -1.0, 1.0) * 0.028
+		chassis_visual.rotation.x = lerpf(chassis_visual.rotation.x, accel_pitch, clampf(9.0 * delta, 0.0, 1.0))
+		chassis_visual.rotation.z = lerpf(chassis_visual.rotation.z, turn_roll, clampf(9.0 * delta, 0.0, 1.0))
+	_update_lights(braking)
+
+
+func _update_lights(braking: bool) -> void:
+	var occ_int := 1 if is_occupied else 0
+	var brk_int := 1 if braking else 0
+	if occ_int == _last_lights_occupied and brk_int == _last_lights_braking:
+		return
+	_last_lights_occupied = occ_int
+	_last_lights_braking = brk_int
+	if _tail_mat:
+		_tail_mat.emission_energy_multiplier = 2.8 if (braking and is_occupied) else (1.1 if is_occupied else 0.3)
+	for hmat in _headlight_mats:
+		hmat.emission_energy_multiplier = 1.9 if is_occupied else 0.35
+	if head_light_spot:
+		head_light_spot.visible = is_occupied
+	if head_light_spot_r:
+		head_light_spot_r.visible = is_occupied
+
+
+func _update_camera(delta: float) -> void:
+	if not is_occupied or not cam_pivot:
+		return
+	if absf(_forward_speed) < 0.25 and absf(angle_difference(_prev_car_yaw, rotation.y)) > 0.55:
+		_chase_world_yaw = rotation.y
+	_prev_car_yaw = rotation.y
+	_chase_world_yaw = lerp_angle(_chase_world_yaw, rotation.y, 1.0 - exp(-camera_follow_lerp * delta))
+
+	_mouse_look_idle_time += delta
+	if _mouse_look_idle_time > 1.35 and absf(_forward_speed) > 1.5:
+		_orbit_yaw_offset = lerp_angle(_orbit_yaw_offset, 0.0, 2.4 * delta)
+		_orbit_pitch = lerpf(_orbit_pitch, -0.16, 2.4 * delta)
+
+	cam_pivot.rotation.x = lerpf(cam_pivot.rotation.x, _orbit_pitch, 1.0 - exp(-10.0 * delta))
+	cam_pivot.rotation.y = lerp_angle(cam_pivot.rotation.y, wrapf(_chase_world_yaw - rotation.y + _orbit_yaw_offset, -PI, PI), 1.0 - exp(-12.0 * delta))
+	_update_camera_obstruction(delta)
+	if cam:
+		cam.fov = lerpf(cam.fov, lerpf(64.0, 72.0, clampf(absf(_forward_speed) / max_forward_speed, 0.0, 1.0)), 4.5 * delta)
+
+
+func _update_camera_obstruction(delta: float) -> void:
+	if not cam_spring or not cam_pivot or not is_inside_tree() or not get_world_3d():
+		return
+	var space := get_world_3d().direct_space_state
+	var origin := cam_pivot.global_position
+	var back_dir := cam_pivot.global_transform.basis.z.normalized()
+	_cam_ray_query.from = origin
+	_cam_ray_query.to = origin + back_dir * BASE_SPRING_LENGTH
+	var target_len := BASE_SPRING_LENGTH
+	var hit := space.intersect_ray(_cam_ray_query)
+	if not hit.is_empty():
+		target_len = clampf(origin.distance_to(hit.position as Vector3) - CAMERA_SPHERE_RADIUS, MIN_SPRING_LENGTH, BASE_SPRING_LENGTH)
+	_current_spring_len = lerpf(_current_spring_len, target_len, 1.0 - exp(-(22.0 if target_len < _current_spring_len else 5.5) * delta))
+	cam_spring.spring_length = _current_spring_len
+
+
+func _update_driving_hud() -> void:
+	if not drive_hud:
+		return
+	if drive_hud.has_method("set_active"):
+		if not is_occupied:
+			drive_hud.set_active(false)
+			return
+		drive_hud.visible = true
+	else:
+		drive_hud.visible = is_occupied
+		if not is_occupied:
+			return
+	if drive_hud.has_method("update_telemetry"):
+		drive_hud.update_telemetry(Vector3(velocity.x, 0.0, velocity.z), _hud_is_reverse, _hud_handbrake_active, absf(_forward_speed) <= max_exit_speed)
+
+
+func get_forward_speed() -> float:
+	return _forward_speed

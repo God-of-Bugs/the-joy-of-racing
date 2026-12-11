@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://game/world/downtown/assets/meshes/prop_wire_span_14m.res" id="1_t6nyf"]
+
+[node name="Prop_WireSpan14m" type="Node3D" unique_id=1409374874]
+
+[node name="PropMesh" type="MeshInstance3D" parent="." unique_id=1527379002]
+cast_shadow = 0
+mesh = ExtResource("1_t6nyf")

@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://game/world/downtown/assets/meshes/bldg_civic_hub_pavilion.res" id="1_wkxbq"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_et52x"]
+size = Vector3(13.5, 14.2, 36)
+
+[node name="Bldg_CivicHubPavilion" type="Node3D" unique_id=384847796]
+
+[node name="BuildingCollision" type="StaticBody3D" parent="." unique_id=380328105]
+
+[node name="@CollisionShape3D@64" type="CollisionShape3D" parent="BuildingCollision" unique_id=1074082678]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 7.1, 0)
+shape = SubResource("BoxShape3D_et52x")
+
+[node name="BuildingMesh" type="MeshInstance3D" parent="." unique_id=1047840974]
+mesh = ExtResource("1_wkxbq")

@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://scene/nexus_street/meshes/building_04_nagrik.res" id="1_0cpov"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ulym3"]
+size = Vector3(12.5, 14.6, 20)
+
+[node name="Building_04_NagrikBank" type="Node3D" unique_id=509940619]
+
+[node name="BuildingCollision" type="StaticBody3D" parent="." unique_id=1773556088]
+
+[node name="@CollisionShape3D@24" type="CollisionShape3D" parent="BuildingCollision" unique_id=90114054]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.25, 7.3, 0)
+shape = SubResource("BoxShape3D_ulym3")
+
+[node name="AtmGlow" type="OmniLight3D" parent="." unique_id=1344002356]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 2.4, 0.65)
+light_color = Color(0.55, 0.85, 1, 1)
+light_energy = 1.5
+omni_range = 6.0
+
+[node name="BuildingMesh" type="MeshInstance3D" parent="." unique_id=486363751]
+mesh = ExtResource("1_0cpov")

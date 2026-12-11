@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://game/world/downtown/assets/textures/sign_gantry_vikas_marg.png" id="1_wklum"]
+
+[resource]
+albedo_texture = ExtResource("1_wklum")
+metallic = 0.04
+roughness = 0.34
+emission_enabled = true
+emission = Color(0.92, 0.98, 0.94, 1)
+emission_energy_multiplier = 0.48
+emission_operator = 1
+emission_texture = ExtResource("1_wklum")
+texture_filter = 5

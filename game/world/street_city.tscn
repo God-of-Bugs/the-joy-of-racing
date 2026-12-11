@@ -1,0 +1,76 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/world/street_city_world.gd" id="1_scw"]
+[ext_resource type="Script" path="res://game/world/downtown/nayagarh_lighting_controller.gd" id="2_light"]
+[ext_resource type="Script" path="res://game/world/downtown/nayagarh_city_streamer.gd" id="3_stream"]
+[ext_resource type="PackedScene" path="res://game/player/street_player.tscn" id="4_sp"]
+[ext_resource type="PackedScene" path="res://game/vehicles/street_vehicle.tscn" id="5_sv"]
+[ext_resource type="PackedScene" path="res://game/ui/shared_city_hud.tscn" id="6_hud"]
+[ext_resource type="PackedScene" path="res://game/ui/street_pause_menu.tscn" id="7_pm"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sc"]
+sky_top_color = Color(0.02, 0.03, 0.07, 1)
+sky_horizon_color = Color(0.065, 0.088, 0.155, 1)
+ground_bottom_color = Color(0.02, 0.02, 0.03, 1)
+ground_horizon_color = Color(0.045, 0.055, 0.095, 1)
+
+[sub_resource type="Sky" id="Sky_sc"]
+sky_material = SubResource("ProceduralSkyMaterial_sc")
+
+[sub_resource type="Environment" id="Environment_sc"]
+background_mode = 2
+sky = SubResource("Sky_sc")
+ambient_light_source = 3
+ambient_light_sky_contribution = 0.46
+ambient_light_energy = 0.84
+tonemap_mode = 2
+tonemap_exposure = 1.02
+tonemap_white = 1.25
+glow_enabled = true
+glow_intensity = 0.36
+glow_strength = 0.82
+glow_bloom = 0.06
+glow_hdr_threshold = 1.05
+fog_enabled = true
+fog_light_color = Color(0.055, 0.08, 0.145, 1)
+fog_density = 0.0046
+
+[node name="StreetCityWorld" type="Node3D"]
+script = ExtResource("1_scw")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_sc")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.829038, -0.440899, 0.344202, 0, 0.615661, 0.788011, -0.559193, -0.653291, 0.510406, 0, 35, 0)
+light_color = Color(0.62, 0.74, 0.96, 1)
+light_energy = 0.44
+shadow_enabled = true
+shadow_bias = 0.04
+shadow_normal_bias = 1.25
+directional_shadow_mode = 0
+directional_shadow_max_distance = 72.0
+
+[node name="StreetLightingController" type="Node" parent="." node_paths=PackedStringArray("world_environment", "sun_light")]
+script = ExtResource("2_light")
+world_environment = NodePath("../WorldEnvironment")
+sun_light = NodePath("../DirectionalLight3D")
+
+[node name="NexusCityStreamer" type="Node3D" parent="." node_paths=PackedStringArray("lighting_controller")]
+script = ExtResource("3_stream")
+streaming_radius = 2
+lighting_controller = NodePath("../StreetLightingController")
+
+[node name="DistrictBeacons" type="Node3D" parent="."]
+
+[node name="StreetPlayer" parent="." instance=ExtResource("4_sp")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.4, 1.05, 18)
+
+[node name="StreetVehicle" parent="." instance=ExtResource("5_sv")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.8, 0.02, 16)
+
+[node name="UI" type="Node" parent="."]
+
+[node name="SharedCityHUD" parent="UI" instance=ExtResource("6_hud")]
+
+[node name="StreetPauseMenu" parent="UI" instance=ExtResource("7_pm")]

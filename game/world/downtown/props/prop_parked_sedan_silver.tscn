@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://game/world/downtown/assets/meshes/prop_parked_sedan_silver.res" id="1_u1fyw"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_qose1"]
+size = Vector3(1.86, 1.44, 4.38)
+
+[node name="prop_parked_sedan_silver" type="Node3D" unique_id=1405560921]
+
+[node name="PropCollision" type="StaticBody3D" parent="." unique_id=422739276]
+
+[node name="@CollisionShape3D@79" type="CollisionShape3D" parent="PropCollision" unique_id=471675389]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.72, 0)
+shape = SubResource("BoxShape3D_qose1")
+
+[node name="PropMesh" type="MeshInstance3D" parent="." unique_id=1444305419]
+cast_shadow = 0
+mesh = ExtResource("1_u1fyw")

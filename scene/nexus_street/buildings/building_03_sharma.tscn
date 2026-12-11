@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://scene/nexus_street/meshes/building_03_sharma.res" id="1_a0va1"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ai41s"]
+size = Vector3(11.5, 10.4, 20)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ar5hb"]
+size = Vector3(0.75, 1, 2.15)
+
+[node name="Building_03_SharmaChai" type="Node3D" unique_id=1961225025]
+
+[node name="BuildingCollision" type="StaticBody3D" parent="." unique_id=1318376395]
+
+[node name="@CollisionShape3D@22" type="CollisionShape3D" parent="BuildingCollision" unique_id=1607566596]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.75, 5.2, 0)
+shape = SubResource("BoxShape3D_ai41s")
+
+[node name="@CollisionShape3D@23" type="CollisionShape3D" parent="BuildingCollision" unique_id=1164922835]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.48, 0.58, -5.8)
+shape = SubResource("BoxShape3D_ar5hb")
+
+[node name="ChaiGlow" type="OmniLight3D" parent="." unique_id=1724880495]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 2.55, -4.7)
+light_color = Color(1, 0.78, 0.48, 1)
+light_energy = 1.8
+omni_range = 6.5
+
+[node name="BuildingMesh" type="MeshInstance3D" parent="." unique_id=76632411]
+mesh = ExtResource("1_a0va1")

@@ -1,0 +1,53 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://game/world/downtown/assets/meshes/road_south_gateway.res" id="1_ewc8l"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_jdfsw"]
+size = Vector3(64, 0.2, 64)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_tecf6"]
+size = Vector3(23, 0.14, 26)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_42doj"]
+size = Vector3(23, 0.14, 26)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_bkyx7"]
+size = Vector3(64, 0.14, 26)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_8on7x"]
+size = Vector3(1, 0.18, 20.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_der65"]
+size = Vector3(64, 5, 1)
+
+[node name="RoadSouthGateway" type="Node3D" unique_id=367437235]
+
+[node name="RoadCollision" type="StaticBody3D" parent="." unique_id=1144499151]
+
+[node name="@CollisionShape3D@24" type="CollisionShape3D" parent="RoadCollision" unique_id=1320662948]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 0)
+shape = SubResource("BoxShape3D_jdfsw")
+
+[node name="@CollisionShape3D@25" type="CollisionShape3D" parent="RoadCollision" unique_id=539027560]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20.5, 0.07, -19)
+shape = SubResource("BoxShape3D_tecf6")
+
+[node name="@CollisionShape3D@26" type="CollisionShape3D" parent="RoadCollision" unique_id=86960415]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.5, 0.07, -19)
+shape = SubResource("BoxShape3D_42doj")
+
+[node name="@CollisionShape3D@27" type="CollisionShape3D" parent="RoadCollision" unique_id=854662179]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, 19)
+shape = SubResource("BoxShape3D_bkyx7")
+
+[node name="@CollisionShape3D@28" type="CollisionShape3D" parent="RoadCollision" unique_id=335967728]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.09, -21.75)
+shape = SubResource("BoxShape3D_8on7x")
+
+[node name="@CollisionShape3D@29" type="CollisionShape3D" parent="RoadCollision" unique_id=1169419273]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, 10.6)
+shape = SubResource("BoxShape3D_der65")
+
+[node name="RoadMesh" type="MeshInstance3D" parent="." unique_id=1367823899]
+cast_shadow = 0
+mesh = ExtResource("1_ewc8l")

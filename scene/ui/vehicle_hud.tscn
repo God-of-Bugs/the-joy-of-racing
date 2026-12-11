@@ -1,0 +1,153 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/vehicle_hud.gd" id="1_veh_hud"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+bg_color = Color(0.05, 0.07, 0.1, 0.88)
+border_width_left = 2
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.32, 0.72, 0.88, 0.82)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_gear"]
+content_margin_left = 6.0
+content_margin_top = 2.0
+content_margin_right = 6.0
+content_margin_bottom = 2.0
+bg_color = Color(0.08, 0.19, 0.25, 0.85)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.34, 0.78, 0.92, 0.82)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hb"]
+content_margin_left = 6.0
+content_margin_top = 2.0
+content_margin_right = 6.0
+content_margin_bottom = 2.0
+bg_color = Color(0.07, 0.09, 0.12, 0.55)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.22, 0.28, 0.35, 0.45)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[node name="VehicleHUD" type="CanvasLayer"]
+layer = 8
+visible = false
+script = ExtResource("1_veh_hud")
+
+[node name="Container" type="PanelContainer" parent="."]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -214.0
+offset_top = -125.0
+offset_right = -18.0
+offset_bottom = -25.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="Margin" type="MarginContainer" parent="Container"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 9
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 10
+
+[node name="VBox" type="VBoxContainer" parent="Container/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="TelemetryRow" type="HBoxContainer" parent="Container/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 9
+alignment = 1
+
+[node name="SpeedGroup" type="HBoxContainer" parent="Container/Margin/VBox/TelemetryRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 4
+alignment = 2
+
+[node name="SpeedValue" type="Label" parent="Container/Margin/VBox/TelemetryRow/SpeedGroup"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.97, 0.99, 1)
+theme_override_font_sizes/font_size = 34
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 2
+
+[node name="UnitLabel" type="Label" parent="Container/Margin/VBox/TelemetryRow/SpeedGroup"]
+layout_mode = 2
+size_flags_vertical = 8
+theme_override_colors/font_color = Color(0.56, 0.72, 0.82, 0.9)
+theme_override_font_sizes/font_size = 10
+text = "KM/H"
+
+[node name="Divider" type="ColorRect" parent="Container/Margin/VBox/TelemetryRow"]
+custom_minimum_size = Vector2(1, 34)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.28, 0.38, 0.48, 0.55)
+
+[node name="StateStack" type="VBoxContainer" parent="Container/Margin/VBox/TelemetryRow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="GearBadge" type="PanelContainer" parent="Container/Margin/VBox/TelemetryRow/StateStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_gear")
+
+[node name="GearLabel" type="Label" parent="Container/Margin/VBox/TelemetryRow/StateStack/GearBadge"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.38, 0.86, 0.98, 1)
+theme_override_font_sizes/font_size = 12
+text = "D"
+horizontal_alignment = 1
+
+[node name="HandbrakeBadge" type="PanelContainer" parent="Container/Margin/VBox/TelemetryRow/StateStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_hb")
+
+[node name="HandbrakeLabel" type="Label" parent="Container/Margin/VBox/TelemetryRow/StateStack/HandbrakeBadge"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.45, 0.52, 0.6, 0.55)
+theme_override_font_sizes/font_size = 9
+text = "HANDBRAKE"
+horizontal_alignment = 1
+
+[node name="ExitHintLabel" type="Label" parent="Container/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.84, 0.9, 0.88)
+theme_override_font_sizes/font_size = 10
+text = "[E] Exit Vehicle"
+horizontal_alignment = 2

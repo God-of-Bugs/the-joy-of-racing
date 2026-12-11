@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://game/world/downtown/assets/meshes/prop_bollard_metro.res" id="1_v80bu"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_uemvr"]
+size = Vector3(0.24, 0.9, 0.24)
+
+[node name="Prop_BollardMetro" type="Node3D" unique_id=669762445]
+
+[node name="PropCollision" type="StaticBody3D" parent="." unique_id=1475654972]
+
+[node name="@CollisionShape3D@82" type="CollisionShape3D" parent="PropCollision" unique_id=415121747]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0)
+shape = SubResource("BoxShape3D_uemvr")
+
+[node name="PropMesh" type="MeshInstance3D" parent="." unique_id=1702431010]
+cast_shadow = 0
+mesh = ExtResource("1_v80bu")

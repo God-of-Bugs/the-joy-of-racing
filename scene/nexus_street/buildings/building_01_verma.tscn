@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://scene/nexus_street/meshes/building_01_verma.res" id="1_n56sc"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_7dj5v"]
+size = Vector3(12, 13.6, 20)
+
+[node name="Building_01_VermaElectronics" type="Node3D" unique_id=1639832465]
+
+[node name="BuildingCollision" type="StaticBody3D" parent="." unique_id=2032011571]
+
+[node name="@CollisionShape3D@20" type="CollisionShape3D" parent="BuildingCollision" unique_id=1859575356]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 6.8, 0)
+shape = SubResource("BoxShape3D_7dj5v")
+
+[node name="ShopGlow" type="OmniLight3D" parent="." unique_id=1915134790]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 2.7, -4.7)
+light_color = Color(1, 0.84, 0.58, 1)
+light_energy = 1.6
+omni_range = 6.5
+
+[node name="BuildingMesh" type="MeshInstance3D" parent="." unique_id=1923030631]
+mesh = ExtResource("1_n56sc")

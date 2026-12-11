@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://scene/nexus_street/meshes/park_bench.res" id="1_e3ker"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_gciky"]
+size = Vector3(0.6, 0.9, 1.9)
+
+[node name="ParkBench" type="Node3D" unique_id=1590559617]
+
+[node name="BenchCollision" type="StaticBody3D" parent="." unique_id=174203625]
+
+[node name="@CollisionShape3D@16" type="CollisionShape3D" parent="BenchCollision" unique_id=1409801636]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0)
+shape = SubResource("BoxShape3D_gciky")
+
+[node name="BenchMesh" type="MeshInstance3D" parent="." unique_id=1669713918]
+mesh = ExtResource("1_e3ker")

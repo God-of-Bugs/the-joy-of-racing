@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://game/world/downtown/assets/meshes/bldg_deccan_corner_arcade.res" id="1_eippa"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_gkdl8"]
+size = Vector3(17, 16.4, 17)
+
+[node name="Bldg_DeccanCornerArcade" type="Node3D" unique_id=1546359194]
+
+[node name="BuildingCollision" type="StaticBody3D" parent="." unique_id=47483039]
+
+[node name="@CollisionShape3D@63" type="CollisionShape3D" parent="BuildingCollision" unique_id=1000969259]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.5, 8.2, -8.5)
+shape = SubResource("BoxShape3D_gkdl8")
+
+[node name="BuildingMesh" type="MeshInstance3D" parent="." unique_id=881785513]
+mesh = ExtResource("1_eippa")

@@ -1,0 +1,67 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://game/world/downtown/assets/meshes/road_north_hub_plaza.res" id="1_iacps"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_m5lte"]
+size = Vector3(64, 0.2, 64)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_4pi45"]
+size = Vector3(64, 0.14, 26)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_7k0px"]
+size = Vector3(23, 0.14, 26)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1qdfb"]
+size = Vector3(23, 0.14, 26)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_puthd"]
+size = Vector3(1, 0.18, 20.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_mhhs4"]
+size = Vector3(64, 5, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_d6own"]
+size = Vector3(0.8, 5, 12)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_x6h4j"]
+size = Vector3(0.8, 5, 12)
+
+[node name="RoadNorthHubPlaza" type="Node3D" unique_id=1785109771]
+
+[node name="RoadCollision" type="StaticBody3D" parent="." unique_id=610989181]
+
+[node name="@CollisionShape3D@16" type="CollisionShape3D" parent="RoadCollision" unique_id=300417786]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 0)
+shape = SubResource("BoxShape3D_m5lte")
+
+[node name="@CollisionShape3D@17" type="CollisionShape3D" parent="RoadCollision" unique_id=486534997]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, -19)
+shape = SubResource("BoxShape3D_4pi45")
+
+[node name="@CollisionShape3D@18" type="CollisionShape3D" parent="RoadCollision" unique_id=1291787617]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20.5, 0.07, 19)
+shape = SubResource("BoxShape3D_7k0px")
+
+[node name="@CollisionShape3D@19" type="CollisionShape3D" parent="RoadCollision" unique_id=182852997]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.5, 0.07, 19)
+shape = SubResource("BoxShape3D_1qdfb")
+
+[node name="@CollisionShape3D@20" type="CollisionShape3D" parent="RoadCollision" unique_id=1269208771]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.09, 21.75)
+shape = SubResource("BoxShape3D_puthd")
+
+[node name="@CollisionShape3D@21" type="CollisionShape3D" parent="RoadCollision" unique_id=191753930]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, -21.2)
+shape = SubResource("BoxShape3D_mhhs4")
+
+[node name="@CollisionShape3D@22" type="CollisionShape3D" parent="RoadCollision" unique_id=1867687490]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -31.6, 2.5, -15.2)
+shape = SubResource("BoxShape3D_d6own")
+
+[node name="@CollisionShape3D@23" type="CollisionShape3D" parent="RoadCollision" unique_id=1526563715]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 31.6, 2.5, -15.2)
+shape = SubResource("BoxShape3D_x6h4j")
+
+[node name="RoadMesh" type="MeshInstance3D" parent="." unique_id=1783186450]
+cast_shadow = 0
+mesh = ExtResource("1_iacps")

@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://scene/nexus_street/textures/shutter_albedo.png" id="1_wp5gm"]
+[ext_resource type="Texture2D" path="res://scene/nexus_street/textures/shutter_normal.png" id="2_3okk7"]
+
+[resource]
+albedo_color = Color(0.88, 0.9, 0.92, 1)
+albedo_texture = ExtResource("1_wp5gm")
+metallic = 0.62
+roughness = 0.48
+normal_enabled = true
+normal_scale = 1.4
+normal_texture = ExtResource("2_3okk7")
+texture_filter = 5

@@ -1,0 +1,146 @@
+## Stage 1 Clean Street City World Coordinator.
+## Reuses NexusCityStreamer and StreetLightingController with ZERO detective/narrative dependencies.
+class_name StreetCityWorld
+extends Node3D
+
+const StreetSettings := preload("res://game/core/street_settings.gd")
+const StreetCityLayout := preload("res://game/world/street_city_layout.gd")
+const DistrictBeacon := preload("res://game/world/district_beacon.gd")
+
+signal return_to_menu_requested
+
+@onready var streamer: Node3D = $NexusCityStreamer
+@onready var lighting: Node = $StreetLightingController
+@onready var player: CharacterBody3D = $StreetPlayer
+@onready var vehicle: CharacterBody3D = $StreetVehicle
+@onready var beacons_root: Node3D = $DistrictBeacons
+@onready var city_hud: CanvasLayer = $UI/SharedCityHUD
+@onready var pause_menu: CanvasLayer = $UI/StreetPauseMenu
+
+var _initial_district: String = "hub"
+var _active_beacon_idx: int = 1 # Start compass guiding toward Downtown Race Grid
+var _last_zone_name: String = ""
+
+
+func set_initial_district(district_id: String) -> void:
+	if StreetCityLayout.DISTRICTS.has(district_id):
+		_initial_district = district_id
+
+
+func _ready() -> void:
+	StreetSettings.load_and_apply()
+	if lighting and lighting.has_method("apply_preset"):
+		lighting.apply_preset(clampi(StreetSettings.lighting_preset, 0, 2))
+		_update_lighting_hud()
+
+	_spawn_district_beacons()
+
+	if vehicle and vehicle.has_signal("notice_requested"):
+		vehicle.notice_requested.connect(func(msg: String): city_hud.show_notice(msg, 2.8))
+
+	if pause_menu:
+		pause_menu.warp_requested.connect(_on_warp_requested)
+		pause_menu.return_to_menu_requested.connect(func(): return_to_menu_requested.emit())
+		pause_menu.quit_requested.connect(func():
+			StreetSettings.save_settings()
+			get_tree().quit(0)
+		)
+
+	warp_to_district(_initial_district, true)
+	if city_hud:
+		var info: Dictionary = StreetCityLayout.DISTRICTS.get(_initial_district, StreetCityLayout.DISTRICTS["hub"])
+		city_hud.show_notice("NAYAGARH // %s" % String(info.get("summary", "")), 4.5)
+
+
+func _spawn_district_beacons() -> void:
+	if not beacons_root:
+		return
+	for d_id in StreetCityLayout.BEACON_ORDER:
+		var d: Dictionary = StreetCityLayout.DISTRICTS[d_id]
+		var beacon := DistrictBeacon.new()
+		beacon.position = d["beacon_pos"] as Vector3
+		beacon.configure(d_id, String(d["beacon_label"]), String(d["role"]), String(d["summary"]), d["color"] as Color)
+		beacon.beacon_interacted.connect(func(_id: String, summary: String):
+			if city_hud:
+				city_hud.show_notice(summary, 4.5)
+		)
+		beacons_root.add_child(beacon)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if get_tree().paused:
+		return
+	if event.is_action_pressed("cycle_beacon"):
+		_active_beacon_idx = (_active_beacon_idx + 1) % StreetCityLayout.BEACON_ORDER.size()
+		var target_id: String = StreetCityLayout.BEACON_ORDER[_active_beacon_idx]
+		var info: Dictionary = StreetCityLayout.DISTRICTS[target_id]
+		if city_hud:
+			city_hud.show_notice("TARGET BEACON // %s (%s)" % [String(info["beacon_label"]), String(info["name"])], 2.5)
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("cycle_lighting"):
+		if lighting and lighting.has_method("apply_preset"):
+			var nxt: int = (int(lighting.current_preset) + 1) % 3
+			lighting.apply_preset(nxt)
+			StreetSettings.lighting_preset = nxt
+			StreetSettings.save_settings()
+			_update_lighting_hud()
+		get_viewport().set_input_as_handled()
+
+
+func _update_lighting_hud() -> void:
+	if city_hud and lighting:
+		city_hud.set_lighting_label(String(lighting.current_preset_name))
+
+
+func _process(_delta: float) -> void:
+	if not player or not city_hud:
+		return
+	var pos := vehicle.global_position if (vehicle and vehicle.is_occupied) else player.global_position
+	var zinfo := StreetCityLayout.get_zone_info(pos)
+	var zname := String(zinfo.get("name", "Metro Sector"))
+	if zname != _last_zone_name:
+		_last_zone_name = zname
+		city_hud.set_district(zname, String(zinfo.get("role", "Open Street Roam")))
+
+	var target_id := StreetCityLayout.BEACON_ORDER[_active_beacon_idx]
+	var target_info: Dictionary = StreetCityLayout.DISTRICTS[target_id]
+	var active_cam := get_viewport().get_camera_3d()
+	var cam_yaw := active_cam.global_rotation.y if active_cam else 0.0
+	city_hud.update_beacon_compass(String(target_info["beacon_label"]), target_info["beacon_pos"] as Vector3, pos, cam_yaw)
+
+
+func _on_warp_requested(district_id: String) -> void:
+	warp_to_district(district_id, false)
+
+
+func warp_to_district(district_id: String, is_boot: bool = false) -> void:
+	var d: Dictionary = StreetCityLayout.DISTRICTS.get(district_id, StreetCityLayout.DISTRICTS["hub"])
+	var spawn_p := d["spawn_player"] as Vector3
+	var spawn_c := d["spawn_car"] as Vector3
+
+	if vehicle and vehicle.is_occupied:
+		vehicle.global_position = spawn_c
+		vehicle.velocity = Vector3.ZERO
+		vehicle.rotation = Vector3.ZERO
+		if streamer and streamer.has_method("force_update_streaming"):
+			streamer.force_update_streaming(spawn_c)
+	else:
+		if streamer and streamer.has_method("force_update_streaming"):
+			streamer.force_update_streaming(spawn_p)
+		if player:
+			player.global_position = spawn_p
+			player.velocity = Vector3.ZERO
+			var yaw: float = float(d.get("spawn_yaw", 0.0))
+			var p_model := player.get_node_or_null("Model") as Node3D
+			if p_model:
+				p_model.rotation.y = yaw
+			var p_pivot := player.get_node_or_null("CameraPivot") as Node3D
+			if p_pivot:
+				p_pivot.rotation = Vector3(-0.04, yaw, 0.0)
+		if vehicle:
+			vehicle.global_position = spawn_c
+			vehicle.velocity = Vector3.ZERO
+			vehicle.rotation = Vector3.ZERO
+
+	if not is_boot and city_hud:
+		city_hud.show_notice("ARRIVED // %s" % String(d["name"]), 2.8)

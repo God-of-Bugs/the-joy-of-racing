@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://game/world/downtown/assets/textures/sign_deccan_cafe.png" id="1_uam1p"]
+
+[resource]
+albedo_texture = ExtResource("1_uam1p")
+metallic = 0.04
+roughness = 0.34
+emission_enabled = true
+emission = Color(1, 0.92, 0.8, 1)
+emission_energy_multiplier = 0.7
+emission_operator = 1
+emission_texture = ExtResource("1_uam1p")
+texture_filter = 5

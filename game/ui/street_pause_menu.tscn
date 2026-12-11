@@ -1,0 +1,136 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/ui/street_pause_menu.gd" id="1_pm"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
+bg_color = Color(0.05, 0.07, 0.1, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.95, 0.64, 0.16, 0.72)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[node name="StreetPauseMenu" type="CanvasLayer"]
+process_mode = 3
+layer = 40
+script = ExtResource("1_pm")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.03, 0.05, 0.75)
+
+[node name="SafeMargin" type="MarginContainer" parent="Backdrop"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="CenterBox" type="CenterContainer" parent="Backdrop/SafeMargin"]
+layout_mode = 2
+
+[node name="MainCard" type="PanelContainer" parent="Backdrop/SafeMargin/CenterBox"]
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="Margin" type="MarginContainer" parent="Backdrop/SafeMargin/CenterBox/MainCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="VBox" type="VBoxContainer" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 11
+
+[node name="Title" type="Label" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "SESSION PAUSED"
+
+[node name="Sep" type="HSeparator" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox"]
+layout_mode = 2
+
+[node name="ResumeBtn" type="Button" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox"]
+layout_mode = 2
+text = "RESUME FREE ROAM [ESC]"
+
+[node name="WarpRow" type="HBoxContainer" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="WarpSelect" type="OptionButton" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/WarpRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="WarpGoBtn" type="Button" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/WarpRow"]
+layout_mode = 2
+text = "GO TO DISTRICT"
+
+[node name="SensRow" type="HBoxContainer" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/SensRow"]
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 2
+text = "Mouse Sensitivity"
+
+[node name="SensSlider" type="HSlider" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/SensRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 0.4
+max_value = 2.0
+step = 0.05
+value = 1.0
+
+[node name="SensVal" type="Label" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/SensRow"]
+custom_minimum_size = Vector2(56, 0)
+layout_mode = 2
+horizontal_alignment = 2
+text = "1.00x"
+
+[node name="VolRow" type="HBoxContainer" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/VolRow"]
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 2
+text = "Master Volume"
+
+[node name="VolSlider" type="HSlider" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/VolRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = -30.0
+max_value = 0.0
+
+[node name="VolVal" type="Label" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/VolRow"]
+custom_minimum_size = Vector2(56, 0)
+layout_mode = 2
+horizontal_alignment = 2
+text = "0 dB"
+
+[node name="Sep2" type="HSeparator" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox"]
+layout_mode = 2
+
+[node name="MenuBtn" type="Button" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox"]
+layout_mode = 2
+text = "RETURN TO MAIN MENU"
+
+[node name="QuitBtn" type="Button" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox"]
+layout_mode = 2
+text = "QUIT TO DESKTOP"

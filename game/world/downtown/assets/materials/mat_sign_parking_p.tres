@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://game/world/downtown/assets/textures/sign_parking_p.png" id="1_bc0q0"]
+
+[resource]
+albedo_texture = ExtResource("1_bc0q0")
+metallic = 0.04
+roughness = 0.34
+texture_filter = 5

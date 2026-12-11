@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://scene/nexus_street/textures/sign_spice_cafe.png" id="1_8g6v3"]
+
+[resource]
+albedo_texture = ExtResource("1_8g6v3")
+metallic = 0.05
+roughness = 0.35
+emission_enabled = true
+emission = Color(1, 0.92, 0.8, 1)
+emission_energy_multiplier = 0.85
+emission_operator = 1
+emission_texture = ExtResource("1_8g6v3")
+texture_filter = 5

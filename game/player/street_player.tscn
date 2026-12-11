@@ -1,0 +1,59 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/player/street_player.gd" id="1_sp"]
+[ext_resource type="PackedScene" path="res://assets/characters/aarav/aarav_detective.glb" id="2_rig"]
+[ext_resource type="Script" path="res://scripts/player_animation_controller.gd" id="3_anim"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_sp"]
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_sp_int"]
+radius = 1.2
+
+[node name="StreetPlayer" type="CharacterBody3D"]
+script = ExtResource("1_sp")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(0.9, 0, 0, 0, 0.9, 0, 0, 0, 0.9, 0, 0, 0)
+shape = SubResource("CapsuleShape3D_sp")
+
+[node name="Model" type="Node3D" parent="."]
+
+[node name="AaravRig" parent="Model" instance=ExtResource("2_rig")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.9, 0)
+
+[node name="InteractArea" type="Area3D" parent="Model"]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Model/InteractArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, -0.8)
+shape = SubResource("SphereShape3D_sp_int")
+
+[node name="AnimationController" type="Node" parent="."]
+script = ExtResource("3_anim")
+
+[node name="CameraPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.45, 0.05, 0)
+spring_length = 2.6
+margin = 0.15
+
+[node name="Camera3D" type="Camera3D" parent="CameraPivot/SpringArm3D"]
+near = 0.08
+far = 650.0
+
+[node name="CanvasLayer" type="CanvasLayer" parent="."]
+
+[node name="PromptLabel" type="Label" parent="CanvasLayer"]
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -160.0
+offset_top = -44.0
+offset_right = 160.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 0
+horizontal_alignment = 1

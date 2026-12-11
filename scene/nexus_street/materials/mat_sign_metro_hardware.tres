@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://scene/nexus_street/textures/sign_metro_hardware.png" id="1_6qh7e"]
+
+[resource]
+albedo_texture = ExtResource("1_6qh7e")
+metallic = 0.05
+roughness = 0.35
+emission_enabled = true
+emission = Color(1, 0.96, 0.85, 1)
+emission_energy_multiplier = 0.85
+emission_operator = 1
+emission_texture = ExtResource("1_6qh7e")
+texture_filter = 5

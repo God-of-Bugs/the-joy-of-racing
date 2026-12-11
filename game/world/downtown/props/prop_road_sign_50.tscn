@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://game/world/downtown/assets/meshes/prop_road_sign_50.res" id="1_wgso4"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_bvn7p"]
+size = Vector3(0.2, 2.8, 0.2)
+
+[node name="prop_road_sign_50" type="Node3D" unique_id=1237175393]
+
+[node name="PropCollision" type="StaticBody3D" parent="." unique_id=151283407]
+
+[node name="@CollisionShape3D@80" type="CollisionShape3D" parent="PropCollision" unique_id=727161967]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
+shape = SubResource("BoxShape3D_bvn7p")
+
+[node name="PropMesh" type="MeshInstance3D" parent="." unique_id=1856494943]
+cast_shadow = 0
+mesh = ExtResource("1_wgso4")

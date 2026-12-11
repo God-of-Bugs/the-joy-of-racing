@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://scene/nexus_street/textures/sign_bus_stop.png" id="1_qj1ld"]
+
+[resource]
+albedo_texture = ExtResource("1_qj1ld")
+metallic = 0.05
+roughness = 0.3
+emission_enabled = true
+emission = Color(0.95, 0.98, 1, 1)
+emission_energy_multiplier = 0.88
+emission_operator = 1
+emission_texture = ExtResource("1_qj1ld")
+texture_filter = 5

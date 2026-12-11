@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://game/world/downtown/assets/meshes/prop_road_sign_parking.res" id="1_qj45b"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_s8s1p"]
+size = Vector3(0.2, 2.8, 0.2)
+
+[node name="prop_road_sign_parking" type="Node3D" unique_id=543602518]
+
+[node name="PropCollision" type="StaticBody3D" parent="." unique_id=529314621]
+
+[node name="@CollisionShape3D@81" type="CollisionShape3D" parent="PropCollision" unique_id=318449959]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
+shape = SubResource("BoxShape3D_s8s1p")
+
+[node name="PropMesh" type="MeshInstance3D" parent="." unique_id=802043024]
+cast_shadow = 0
+mesh = ExtResource("1_qj45b")

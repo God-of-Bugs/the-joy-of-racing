@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://scene/nexus_street/textures/awning_blue_albedo.png" id="1_oajcl"]
+
+[resource]
+albedo_color = Color(0.95, 0.95, 0.95, 1)
+albedo_texture = ExtResource("1_oajcl")
+roughness = 0.9
+texture_filter = 5

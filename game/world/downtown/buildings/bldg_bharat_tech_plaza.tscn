@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://game/world/downtown/assets/meshes/bldg_bharat_tech_plaza.res" id="1_yd4v4"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_2m73r"]
+size = Vector3(16, 29.8, 20)
+
+[node name="Bldg_BharatTechPlaza" type="Node3D" unique_id=681689222]
+
+[node name="BuildingCollision" type="StaticBody3D" parent="." unique_id=609337143]
+
+[node name="@CollisionShape3D@62" type="CollisionShape3D" parent="BuildingCollision" unique_id=655454961]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 14.9, 0)
+shape = SubResource("BoxShape3D_2m73r")
+
+[node name="BuildingMesh" type="MeshInstance3D" parent="." unique_id=1034426838]
+mesh = ExtResource("1_yd4v4")

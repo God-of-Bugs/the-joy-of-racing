@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://game/world/downtown/assets/meshes/bldg_pragati_tower.res" id="1_jvwon"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_bhefb"]
+size = Vector3(16, 38, 22)
+
+[node name="Bldg_PragatiTower" type="Node3D" unique_id=1810733103]
+
+[node name="BuildingCollision" type="StaticBody3D" parent="." unique_id=1995010987]
+
+[node name="@CollisionShape3D@61" type="CollisionShape3D" parent="BuildingCollision" unique_id=1132717931]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 19, 0)
+shape = SubResource("BoxShape3D_bhefb")
+
+[node name="BuildingMesh" type="MeshInstance3D" parent="." unique_id=1449004565]
+mesh = ExtResource("1_jvwon")

@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://game/world/downtown/assets/meshes/bldg_skyline_backdrop_b.res" id="1_u1pn6"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_f8g4t"]
+size = Vector3(16, 34, 24)
+
+[node name="Bldg_SkylineBackdropB" type="Node3D" unique_id=337089850]
+
+[node name="BuildingCollision" type="StaticBody3D" parent="." unique_id=28497312]
+
+[node name="@CollisionShape3D@66" type="CollisionShape3D" parent="BuildingCollision" unique_id=478766844]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 17, 0)
+shape = SubResource("BoxShape3D_f8g4t")
+
+[node name="BuildingMesh" type="MeshInstance3D" parent="." unique_id=994670066]
+cast_shadow = 0
+mesh = ExtResource("1_u1pn6")

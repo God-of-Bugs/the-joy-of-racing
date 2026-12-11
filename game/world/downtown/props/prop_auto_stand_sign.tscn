@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://game/world/downtown/assets/meshes/prop_auto_stand_sign.res" id="1_ocxpo"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_7236p"]
+size = Vector3(0.24, 2.8, 0.24)
+
+[node name="Prop_AutoStandSign" type="Node3D" unique_id=855599763]
+
+[node name="PropCollision" type="StaticBody3D" parent="." unique_id=338265325]
+
+[node name="@CollisionShape3D@74" type="CollisionShape3D" parent="PropCollision" unique_id=985431724]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
+shape = SubResource("BoxShape3D_7236p")
+
+[node name="PropMesh" type="MeshInstance3D" parent="." unique_id=2022940335]
+cast_shadow = 0
+mesh = ExtResource("1_ocxpo")

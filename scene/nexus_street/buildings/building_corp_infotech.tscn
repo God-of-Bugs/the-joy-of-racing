@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://scene/nexus_street/meshes/building_corp_infotech.res" id="1_vs185"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_axqu1"]
+size = Vector3(13, 21.8, 20)
+
+[node name="building_corp_infotech" type="Node3D" unique_id=341409282]
+
+[node name="BuildingCollision" type="StaticBody3D" parent="." unique_id=414366753]
+
+[node name="@CollisionShape3D@25" type="CollisionShape3D" parent="BuildingCollision" unique_id=1753437558]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.5, 10.9, 0)
+shape = SubResource("BoxShape3D_axqu1")
+
+[node name="BuildingMesh" type="MeshInstance3D" parent="." unique_id=928791426]
+mesh = ExtResource("1_vs185")

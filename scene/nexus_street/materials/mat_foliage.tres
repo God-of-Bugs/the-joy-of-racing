@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://scene/nexus_street/textures/foliage_albedo.png" id="1_dxhbw"]
+
+[resource]
+albedo_color = Color(0.95, 0.98, 0.92, 1)
+albedo_texture = ExtResource("1_dxhbw")
+roughness = 0.82
+texture_filter = 5

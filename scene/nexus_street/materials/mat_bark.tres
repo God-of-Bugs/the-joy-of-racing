@@ -1,0 +1,13 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://scene/nexus_street/textures/bark_albedo.png" id="1_u78qp"]
+[ext_resource type="Texture2D" path="res://scene/nexus_street/textures/bark_normal.png" id="2_dp1ix"]
+
+[resource]
+albedo_color = Color(0.92, 0.88, 0.84, 1)
+albedo_texture = ExtResource("1_u78qp")
+roughness = 0.92
+normal_enabled = true
+normal_scale = 1.2
+normal_texture = ExtResource("2_dp1ix")
+texture_filter = 5

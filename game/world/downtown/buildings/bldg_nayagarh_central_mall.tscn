@@ -1,0 +1,52 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://game/world/downtown/assets/meshes/bldg_nayagarh_central_mall.res" id="1_lf7km"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_y5qp8"]
+size = Vector3(13.6, 5.6, 23)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ke3oq"]
+size = Vector3(16, 14.9, 23)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_q7lbh"]
+size = Vector3(0.9, 5.6, 0.95)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_nq43l"]
+size = Vector3(0.9, 5.6, 0.95)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_3g4uw"]
+size = Vector3(0.9, 5.6, 0.95)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_7wggs"]
+size = Vector3(0.9, 5.6, 0.95)
+
+[node name="Bldg_NayagarhCentralMall" type="Node3D" unique_id=709035725]
+
+[node name="BuildingCollision" type="StaticBody3D" parent="." unique_id=1166795173]
+
+[node name="@CollisionShape3D@54" type="CollisionShape3D" parent="BuildingCollision" unique_id=581202411]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.2, 2.8, 0)
+shape = SubResource("BoxShape3D_y5qp8")
+
+[node name="@CollisionShape3D@55" type="CollisionShape3D" parent="BuildingCollision" unique_id=1711349441]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 13.05, 0)
+shape = SubResource("BoxShape3D_ke3oq")
+
+[node name="@CollisionShape3D@56" type="CollisionShape3D" parent="BuildingCollision" unique_id=674551283]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.55, 2.8, -10.6)
+shape = SubResource("BoxShape3D_q7lbh")
+
+[node name="@CollisionShape3D@57" type="CollisionShape3D" parent="BuildingCollision" unique_id=384243222]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.55, 2.8, -4.6)
+shape = SubResource("BoxShape3D_nq43l")
+
+[node name="@CollisionShape3D@58" type="CollisionShape3D" parent="BuildingCollision" unique_id=1295731821]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.55, 2.8, 4.6)
+shape = SubResource("BoxShape3D_3g4uw")
+
+[node name="@CollisionShape3D@59" type="CollisionShape3D" parent="BuildingCollision" unique_id=204267950]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.55, 2.8, 10.6)
+shape = SubResource("BoxShape3D_7wggs")
+
+[node name="BuildingMesh" type="MeshInstance3D" parent="." unique_id=1187870179]
+mesh = ExtResource("1_lf7km")

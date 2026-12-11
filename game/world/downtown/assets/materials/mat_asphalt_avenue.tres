@@ -1,0 +1,15 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://game/world/downtown/assets/textures/asphalt_avenue_albedo.png" id="1_rhwor"]
+[ext_resource type="Texture2D" path="res://game/world/downtown/assets/textures/asphalt_avenue_normal.png" id="2_hxweu"]
+[ext_resource type="Texture2D" path="res://game/world/downtown/assets/textures/asphalt_avenue_roughness.png" id="3_mkkmc"]
+
+[resource]
+albedo_color = Color(0.92, 0.93, 0.96, 1)
+albedo_texture = ExtResource("1_rhwor")
+metallic = 0.04
+roughness_texture = ExtResource("3_mkkmc")
+normal_enabled = true
+normal_scale = 1.15
+normal_texture = ExtResource("2_hxweu")
+texture_filter = 5

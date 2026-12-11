@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://game/world/downtown/assets/meshes/prop_bus_shelter_nayagarh.res" id="1_q1eyp"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_4qd4h"]
+size = Vector3(1.15, 2.8, 6)
+
+[node name="Prop_BusShelterNayagarh" type="Node3D" unique_id=1067107245]
+
+[node name="PropCollision" type="StaticBody3D" parent="." unique_id=1211660839]
+
+[node name="@CollisionShape3D@72" type="CollisionShape3D" parent="PropCollision" unique_id=1077552494]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.15, 1.4, 0)
+shape = SubResource("BoxShape3D_4qd4h")
+
+[node name="PropMesh" type="MeshInstance3D" parent="." unique_id=1471027997]
+cast_shadow = 0
+mesh = ExtResource("1_q1eyp")

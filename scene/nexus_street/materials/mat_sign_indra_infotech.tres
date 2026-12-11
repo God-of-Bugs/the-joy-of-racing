@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://scene/nexus_street/textures/sign_indra_infotech.png" id="1_78qut"]
+
+[resource]
+albedo_texture = ExtResource("1_78qut")
+metallic = 0.1
+roughness = 0.28
+emission_enabled = true
+emission = Color(0.88, 1, 0.96, 1)
+emission_energy_multiplier = 0.88
+emission_operator = 1
+emission_texture = ExtResource("1_78qut")
+texture_filter = 5

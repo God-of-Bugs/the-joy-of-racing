@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://scene/nexus_street/textures/plaster_albedo.png" id="1_awexr"]
+[ext_resource type="Texture2D" path="res://scene/nexus_street/textures/plaster_normal.png" id="2_vnqyp"]
+
+[resource]
+albedo_color = Color(0.18, 0.19, 0.21, 1)
+albedo_texture = ExtResource("1_awexr")
+metallic = 0.12
+roughness = 0.36
+normal_enabled = true
+normal_scale = 0.45
+normal_texture = ExtResource("2_vnqyp")
+texture_filter = 5

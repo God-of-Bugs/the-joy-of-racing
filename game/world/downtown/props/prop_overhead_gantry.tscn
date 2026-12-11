@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://game/world/downtown/assets/meshes/prop_overhead_gantry.res" id="1_6ukdx"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_n2siy"]
+size = Vector3(0.45, 5.2, 1.1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_pc2dv"]
+size = Vector3(0.45, 5.2, 1.1)
+
+[node name="Prop_OverheadGantry" type="Node3D" unique_id=344136251]
+
+[node name="PropCollision" type="StaticBody3D" parent="." unique_id=1787762952]
+
+[node name="@CollisionShape3D@70" type="CollisionShape3D" parent="PropCollision" unique_id=1791999050]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.95, 2.6, 0)
+shape = SubResource("BoxShape3D_n2siy")
+
+[node name="@CollisionShape3D@71" type="CollisionShape3D" parent="PropCollision" unique_id=116647006]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.95, 2.6, 0)
+shape = SubResource("BoxShape3D_pc2dv")
+
+[node name="PropMesh" type="MeshInstance3D" parent="." unique_id=1735457253]
+cast_shadow = 0
+mesh = ExtResource("1_6ukdx")

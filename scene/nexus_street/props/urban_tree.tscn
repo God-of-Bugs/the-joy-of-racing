@@ -1,0 +1,24 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://scene/nexus_street/meshes/urban_tree.res" id="1_c3vte"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_bhi2f"]
+size = Vector3(1.45, 0.16, 1.45)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_6c8ui"]
+size = Vector3(0.45, 3, 0.45)
+
+[node name="UrbanTree" type="Node3D" unique_id=2138388373]
+
+[node name="TreeMesh" type="MeshInstance3D" parent="." unique_id=1512317845]
+mesh = ExtResource("1_c3vte")
+
+[node name="TreeCollision" type="StaticBody3D" parent="." unique_id=968854382]
+
+[node name="@CollisionShape3D@18" type="CollisionShape3D" parent="TreeCollision" unique_id=66723545]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
+shape = SubResource("BoxShape3D_bhi2f")
+
+[node name="@CollisionShape3D@19" type="CollisionShape3D" parent="TreeCollision" unique_id=369173607]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+shape = SubResource("BoxShape3D_6c8ui")
