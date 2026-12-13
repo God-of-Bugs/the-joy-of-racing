@@ -8,6 +8,7 @@ signal free_roam_requested
 
 @onready var telemetry_card: PanelContainer = $TelemetryCard
 @onready var race_title_lbl: Label = $TelemetryCard/Margin/VBox/TitleLabel
+@onready var pos_lbl: Label = $TelemetryCard/Margin/VBox/StatsRow/PositionLabel
 @onready var lap_lbl: Label = $TelemetryCard/Margin/VBox/StatsRow/LapLabel
 @onready var cp_lbl: Label = $TelemetryCard/Margin/VBox/StatsRow/CheckpointLabel
 @onready var timer_lbl: Label = $TelemetryCard/Margin/VBox/TimerLabel
@@ -24,6 +25,7 @@ signal free_roam_requested
 @onready var res_total_lbl: Label = $ResultsOverlay/ResultsCard/Margin/VBox/TotalTimeLabel
 @onready var res_best_lbl: Label = $ResultsOverlay/ResultsCard/Margin/VBox/BestLapLabel
 @onready var res_splits_lbl: Label = $ResultsOverlay/ResultsCard/Margin/VBox/SplitsLabel
+@onready var res_standings_lbl: Label = $ResultsOverlay/ResultsCard/Margin/VBox/StandingsLabel
 @onready var restart_btn: Button = $ResultsOverlay/ResultsCard/Margin/VBox/BtnRow/RestartBtn
 @onready var free_roam_btn: Button = $ResultsOverlay/ResultsCard/Margin/VBox/BtnRow/FreeRoamBtn
 
@@ -64,7 +66,9 @@ func _process(delta: float) -> void:
 func set_idle_preview(race_name: String) -> void:
 	telemetry_card.visible = true
 	race_title_lbl.text = race_name.to_upper()
-	lap_lbl.text = "STATUS: READY"
+	if pos_lbl:
+		pos_lbl.text = "READY"
+	lap_lbl.text = "1v1 STREET"
 	cp_lbl.text = "DRIVE TO START"
 	timer_lbl.text = "00:00.00"
 	off_route_lbl.visible = false
@@ -80,10 +84,14 @@ func update_race_telemetry(
 	cp_done: int,
 	total_cps: int,
 	elapsed_sec: float,
-	is_off_route: bool
+	is_off_route: bool,
+	position_rank: int = 1,
+	total_racers: int = 1
 ) -> void:
 	telemetry_card.visible = true
 	race_title_lbl.text = race_name.to_upper()
+	if pos_lbl:
+		pos_lbl.text = "POS %d / %d" % [position_rank, total_racers]
 	lap_lbl.text = "LAP %d / %d" % [current_lap, total_laps]
 	cp_lbl.text = "CP %d / %d" % [cp_done, total_cps]
 	timer_lbl.text = format_time(elapsed_sec)
@@ -111,7 +119,14 @@ func show_results(results: Dictionary) -> void:
 	alert_panel.visible = false
 	off_route_lbl.visible = false
 
-	res_race_lbl.text = String(results.get("race_name", "Street Race")).to_upper()
+	var player_rank := int(results.get("player_rank", 1))
+	var total_racers := int(results.get("total_racers", 1))
+	res_race_lbl.text = "%s  —  %s PLACE (%d / %d)" % [
+		String(results.get("race_name", "Street Race")).to_upper(),
+		_ordinal(player_rank),
+		player_rank,
+		total_racers,
+	]
 	res_total_lbl.text = "TOTAL TIME:  %s" % format_time(float(results.get("total_time", 0.0)))
 	res_best_lbl.text = "BEST LAP:    %s" % format_time(float(results.get("best_lap", 0.0)))
 
@@ -120,6 +135,18 @@ func show_results(results: Dictionary) -> void:
 	for i in range(splits.size()):
 		split_parts.append("Lap %d: %s" % [i + 1, format_time(float(splits[i]))])
 	res_splits_lbl.text = "  |  ".join(split_parts) if not split_parts.is_empty() else ""
+
+	if res_standings_lbl:
+		var standings: Array = results.get("standings", [])
+		var lines: Array[String] = []
+		for s in standings:
+			var r_rank := int(s.get("rank", 1))
+			var r_name := String(s.get("name", "Racer"))
+			if bool(s.get("finished", false)):
+				lines.append("%d. %s  —  %s" % [r_rank, r_name, format_time(float(s.get("finish_time", 0.0)))])
+			else:
+				lines.append("%d. %s  —  Lap %d (In Progress)" % [r_rank, r_name, int(s.get("current_lap", 1))])
+		res_standings_lbl.text = "\n".join(lines)
 
 	results_overlay.visible = true
 	if DisplayServer.get_name() != "headless":
@@ -139,6 +166,14 @@ func hide_results() -> void:
 static func _apply_focus(ctrl: Control) -> void:
 	if is_instance_valid(ctrl) and ctrl.is_inside_tree() and ctrl.is_visible_in_tree():
 		ctrl.grab_focus()
+
+
+static func _ordinal(rank: int) -> String:
+	match rank:
+		1: return "1ST"
+		2: return "2ND"
+		3: return "3RD"
+		_: return "%dTH" % rank
 
 
 static func format_time(seconds: float) -> String:

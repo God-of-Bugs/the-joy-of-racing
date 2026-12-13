@@ -58,10 +58,10 @@ script = ExtResource("1_rhud")
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -256.0
+offset_left = -286.0
 offset_top = 16.0
 offset_right = -16.0
-offset_bottom = 110.0
+offset_bottom = 114.0
 grow_horizontal = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_telem")
@@ -91,6 +91,12 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 12
 alignment = 2
+
+[node name="PositionLabel" type="Label" parent="TelemetryCard/Margin/VBox/StatsRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.96, 0.56, 1)
+theme_override_font_sizes/font_size = 13
+text = "POS 1 / 2"
 
 [node name="LapLabel" type="Label" parent="TelemetryCard/Margin/VBox/StatsRow"]
 layout_mode = 2
@@ -236,6 +242,13 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.76, 0.84, 0.92, 1)
 theme_override_font_sizes/font_size = 12
 text = "Lap 1: 00:00.00  |  Lap 2: 00:00.00"
+horizontal_alignment = 1
+
+[node name="StandingsLabel" type="Label" parent="ResultsOverlay/ResultsCard/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.90, 0.94, 0.98, 1)
+theme_override_font_sizes/font_size = 13
+text = "1. You"
 horizontal_alignment = 1
 
 [node name="BtnRow" type="HBoxContainer" parent="ResultsOverlay/ResultsCard/Margin/VBox"]

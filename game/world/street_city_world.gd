@@ -8,7 +8,9 @@ const StreetCityLayout := preload("res://game/world/street_city_layout.gd")
 const DistrictBeacon := preload("res://game/world/district_beacon.gd")
 const RaceDefinition := preload("res://game/race/race_definition.gd")
 const RaceManager := preload("res://game/race/race_manager.gd")
+const RaceAIController := preload("res://game/race/race_ai_controller.gd")
 const RaceHUD := preload("res://game/ui/race_hud.gd")
+const VEHICLE_SCENE := preload("res://game/vehicles/street_vehicle.tscn")
 
 signal return_to_menu_requested
 
@@ -25,6 +27,8 @@ signal return_to_menu_requested
 var _initial_district: String = "hub"
 var _active_beacon_idx: int = 1 # Start compass guiding toward Downtown Race Grid
 var _last_zone_name: String = ""
+var _rival_vehicle: StreetVehicle = null
+var _rival_ai: RaceAIController = null
 
 
 func set_initial_district(district_id: String) -> void:
@@ -127,7 +131,9 @@ func _process(_delta: float) -> void:
 				race_manager.next_checkpoint_idx,
 				race_manager.race_definition.checkpoints.size(),
 				race_manager.race_time,
-				race_manager.is_off_route
+				race_manager.is_off_route,
+				race_manager.get_player_rank(),
+				race_manager.get_total_racers()
 			)
 	else:
 		var target_id := StreetCityLayout.BEACON_ORDER[_active_beacon_idx]
@@ -140,6 +146,7 @@ func _setup_race_system() -> void:
 		return
 	var def := RaceDefinition.create_downtown_circuit()
 	race_manager.setup(def, vehicle as StreetVehicle, player as StreetPlayer, streamer)
+	_spawn_ai_rival(def)
 	race_manager.countdown_tick.connect(func(_sec: int, text_str: String):
 		if race_hud:
 			race_hud.show_countdown(text_str, 1.0 if text_str == "GO!" else 0.92)
@@ -157,7 +164,9 @@ func _setup_race_system() -> void:
 				def.checkpoints.size(),
 				def.checkpoints.size(),
 				float(results.get("total_time", 0.0)),
-				false
+				false,
+				int(results.get("player_rank", 1)),
+				int(results.get("total_racers", 1))
 			)
 			race_hud.show_results(results)
 		if pause_menu and pause_menu.has_method("set_race_active"):
@@ -176,6 +185,29 @@ func _setup_race_system() -> void:
 			if race_manager:
 				race_manager.abort_to_free_roam()
 		)
+
+
+func _spawn_ai_rival(def: RaceDefinition) -> void:
+	if _rival_vehicle and is_instance_valid(_rival_vehicle):
+		_rival_vehicle.queue_free()
+	var rival := VEHICLE_SCENE.instantiate() as StreetVehicle
+	if not rival:
+		return
+	rival.name = "RivalVehicle"
+	rival.ai_controlled = true
+	rival.body_paint_color = Color(0.86, 0.22, 0.14, 1.0)
+	rival.global_transform = def.get_grid_slot(1)
+	add_child(rival)
+	rival.set_ai_controlled(true)
+
+	var ai_ctrl := RaceAIController.new()
+	ai_ctrl.name = "RaceAIController"
+	rival.add_child(ai_ctrl)
+	ai_ctrl.setup(rival, def, RaceAIController.Difficulty.MEDIUM)
+
+	_rival_vehicle = rival
+	_rival_ai = ai_ctrl
+	race_manager.register_ai_racer("rival_1", "Rival Racer", rival, ai_ctrl, 1)
 
 
 func _on_restart_race_requested() -> void:

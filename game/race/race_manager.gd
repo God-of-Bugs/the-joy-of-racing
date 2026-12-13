@@ -1,5 +1,5 @@
 ## Reusable RaceManager orchestrating race state, countdown, ordered checkpoints,
-## lap progression, timing, off-route checks, completion results, and clean restarts.
+## lap progression, timing, per-racer standings, off-route checks, and synchronized restarts.
 class_name RaceManager
 extends Node3D
 
@@ -14,6 +14,7 @@ signal checkpoint_passed(cp_index: int, total_checkpoints: int, lap: int)
 signal wrong_checkpoint_crossed(crossed_index: int, expected_index: int)
 signal lap_changed(current_lap: int, total_laps: int)
 signal off_route_changed(is_off_route: bool)
+signal racer_finished(racer_id: String, racer_name: String, rank: int, finish_time: float)
 signal race_completed(results: Dictionary)
 signal race_restarted
 signal race_notice_requested(message: String)
@@ -33,9 +34,11 @@ var _player: StreetPlayer = null
 var _streamer: Node = null
 var _start_gate: RaceCheckpoint = null
 var _checkpoints: Array[RaceCheckpoint] = []
+var _racers: Array[Dictionary] = []
 var _countdown_timer: float = 0.0
 var _last_countdown_int: int = -1
 var _finish_triggered: bool = false
+var _finish_order_counter: int = 0
 var _start_cooldown_until_ms: int = 0
 var _wrong_cp_cooldown_until_ms: int = 0
 var _pre_pause_state: RaceState = RaceState.IDLE
@@ -51,9 +54,63 @@ func setup(
 	_vehicle = vehicle
 	_player = player
 	_streamer = streamer
+	_racers.clear()
+	if _vehicle:
+		_racers.append(_make_racer_entry("player", "You", true, _vehicle, null, 0))
 	_rebuild_gates()
 	_set_state(RaceState.IDLE)
 	_refresh_gate_visuals()
+
+
+func register_ai_racer(
+	racer_id: String,
+	display_name: String,
+	ai_vehicle: StreetVehicle,
+	ai_controller: RaceAIController,
+	grid_slot_idx: int = 1
+) -> void:
+	if not ai_vehicle:
+		return
+	for existing in _racers:
+		if existing["vehicle"] == ai_vehicle:
+			return
+	_racers.append(_make_racer_entry(racer_id, display_name, false, ai_vehicle, ai_controller, grid_slot_idx))
+
+
+func _make_racer_entry(
+	racer_id: String,
+	display_name: String,
+	is_player: bool,
+	veh: StreetVehicle,
+	ai_ctrl: RaceAIController,
+	slot_idx: int
+) -> Dictionary:
+	return {
+		"id": racer_id,
+		"name": display_name,
+		"is_player": is_player,
+		"vehicle": veh,
+		"ai": ai_ctrl,
+		"grid_slot": slot_idx,
+		"current_lap": 1,
+		"next_checkpoint_idx": 0,
+		"lap_start_time": 0.0,
+		"lap_times": [] as Array[float],
+		"finished": false,
+		"finish_time": 0.0,
+		"finish_rank": 0,
+	}
+
+
+func _sync_streamer_anchors(active_only: bool = true) -> void:
+	if not _streamer or not _streamer.has_method("set_tracked_anchors"):
+		return
+	var anchors: Array[Node3D] = []
+	if active_only:
+		for r in _racers:
+			if not bool(r["is_player"]) and is_instance_valid(r["vehicle"]):
+				anchors.append(r["vehicle"] as Node3D)
+	_streamer.set_tracked_anchors(anchors)
 
 
 func _rebuild_gates() -> void:
@@ -116,8 +173,7 @@ func start_race() -> bool:
 		return false
 
 	_reset_run_counters()
-	_place_vehicle_on_start_grid()
-	_vehicle.race_controls_locked = true
+	_place_all_racers_on_start_grid(true)
 	_countdown_timer = float(max(1, race_definition.countdown_seconds))
 	_last_countdown_int = int(ceilf(_countdown_timer))
 	_set_state(RaceState.COUNTDOWN)
@@ -133,8 +189,7 @@ func restart_race() -> bool:
 		_vehicle.enter_vehicle(_player)
 
 	_reset_run_counters()
-	_place_vehicle_on_start_grid()
-	_vehicle.race_controls_locked = true
+	_place_all_racers_on_start_grid(true)
 	_countdown_timer = float(max(1, race_definition.countdown_seconds))
 	_last_countdown_int = int(ceilf(_countdown_timer))
 	_set_state(RaceState.COUNTDOWN)
@@ -145,10 +200,19 @@ func restart_race() -> bool:
 
 
 func abort_to_free_roam() -> void:
-	if _vehicle:
-		_vehicle.race_controls_locked = false
 	_reset_run_counters()
+	for r in _racers:
+		var veh := r["vehicle"] as StreetVehicle
+		var ai := r["ai"] as RaceAIController
+		if ai:
+			ai.set_active(false)
+			ai.reset_navigation()
+		if veh:
+			veh.race_controls_locked = false
+			if not bool(r["is_player"]):
+				_place_vehicle_at_transform(veh, race_definition.get_grid_slot(int(r["grid_slot"])))
 	_start_cooldown_until_ms = Time.get_ticks_msec() + int(roundf(race_definition.start_retrigger_cooldown * 1000.0)) if race_definition else 0
+	_sync_streamer_anchors(false)
 	_set_state(RaceState.IDLE)
 	_refresh_gate_visuals()
 
@@ -164,10 +228,16 @@ func notify_pause_changed(is_paused: bool) -> void:
 
 
 func _begin_racing() -> void:
-	if _vehicle:
-		_vehicle.race_controls_locked = false
 	race_time = 0.0
 	lap_start_time = 0.0
+	for r in _racers:
+		r["lap_start_time"] = 0.0
+		var veh := r["vehicle"] as StreetVehicle
+		var ai := r["ai"] as RaceAIController
+		if veh:
+			veh.race_controls_locked = false
+		if ai:
+			ai.set_active(true)
 	_set_state(RaceState.RACING)
 	_refresh_gate_visuals()
 	countdown_tick.emit(0, "GO!")
@@ -181,88 +251,163 @@ func _reset_run_counters() -> void:
 	lap_start_time = 0.0
 	lap_times.clear()
 	_finish_triggered = false
+	_finish_order_counter = 0
 	_set_off_route(false)
+	for r in _racers:
+		r["current_lap"] = 1
+		r["next_checkpoint_idx"] = 0
+		r["lap_start_time"] = 0.0
+		(r["lap_times"] as Array[float]).clear()
+		r["finished"] = false
+		r["finish_time"] = 0.0
+		r["finish_rank"] = 0
+		var ai := r["ai"] as RaceAIController
+		if ai:
+			ai.set_active(false)
+			ai.reset_navigation()
 
 
-func _place_vehicle_on_start_grid() -> void:
-	if not _vehicle or not race_definition:
+func _place_all_racers_on_start_grid(lock_controls: bool) -> void:
+	if not race_definition:
 		return
-	var xf := race_definition.start_transform
-	_vehicle.global_transform = xf
-	_vehicle.velocity = Vector3.ZERO
-	_vehicle._forward_speed = 0.0
-	_vehicle._prev_forward_speed = 0.0
-	_vehicle._steer_angle = 0.0
-	_vehicle._chase_world_yaw = _vehicle.rotation.y
-	_vehicle._orbit_yaw_offset = 0.0
-	if _streamer and _streamer.has_method("force_update_streaming"):
-		_streamer.force_update_streaming(xf.origin)
+	for r in _racers:
+		var veh := r["vehicle"] as StreetVehicle
+		if not veh:
+			continue
+		var xf := race_definition.get_grid_slot(int(r["grid_slot"]))
+		_place_vehicle_at_transform(veh, xf)
+		veh.race_controls_locked = lock_controls
+	_sync_streamer_anchors()
+	if _streamer and _streamer.has_method("force_update_streaming") and _vehicle:
+		_streamer.force_update_streaming(_vehicle.global_position)
+
+
+func _place_vehicle_at_transform(veh: StreetVehicle, xf: Transform3D) -> void:
+	veh.global_transform = xf
+	veh.velocity = Vector3.ZERO
+	veh._forward_speed = 0.0
+	veh._prev_forward_speed = 0.0
+	veh._steer_angle = 0.0
+	veh._chase_world_yaw = veh.rotation.y
+	veh._orbit_yaw_offset = 0.0
+	if veh.ai_controlled:
+		veh.set_ai_inputs(0.0, 0.0, true)
+
+
+func _find_racer_for_body(body: Node3D) -> Dictionary:
+	for r in _racers:
+		if r["vehicle"] == body:
+			return r
+	return {}
 
 
 func _on_gate_triggered(gate: RaceCheckpoint, body: Node3D) -> void:
-	if not body or body != _vehicle or not _vehicle.is_occupied:
+	if not body:
+		return
+	var racer := _find_racer_for_body(body)
+	if racer.is_empty():
+		return
+	var is_player: bool = bool(racer["is_player"])
+	if is_player and not (racer["vehicle"] as StreetVehicle).is_occupied:
 		return
 
 	if gate.is_finish_gate:
-		_handle_finish_gate_crossed()
+		_handle_finish_gate_crossed(racer)
 	else:
-		_handle_checkpoint_crossed(gate.checkpoint_index)
+		_handle_checkpoint_crossed(racer, gate.checkpoint_index)
 
 
-func _handle_finish_gate_crossed() -> void:
+func _handle_finish_gate_crossed(racer: Dictionary) -> void:
+	var is_player: bool = bool(racer["is_player"])
 	if state == RaceState.IDLE:
-		start_race()
+		if is_player:
+			start_race()
 		return
-	if state != RaceState.RACING or _finish_triggered:
+	if state != RaceState.RACING or bool(racer["finished"]):
 		return
 
 	var total_cps := _checkpoints.size()
-	if next_checkpoint_idx < total_cps:
-		var now_ms := Time.get_ticks_msec()
-		if now_ms >= _wrong_cp_cooldown_until_ms:
-			_wrong_cp_cooldown_until_ms = now_ms + 1800
-			race_notice_requested.emit("Complete remaining checkpoints (%d / %d) before finish!" % [next_checkpoint_idx, total_cps])
+	var r_cp := int(racer["next_checkpoint_idx"])
+	if r_cp < total_cps:
+		if is_player:
+			var now_ms := Time.get_ticks_msec()
+			if now_ms >= _wrong_cp_cooldown_until_ms:
+				_wrong_cp_cooldown_until_ms = now_ms + 1800
+				race_notice_requested.emit("Complete remaining checkpoints (%d / %d) before finish!" % [r_cp, total_cps])
 		return
 
 	# Valid lap / finish crossing
-	var lap_duration := race_time - lap_start_time
-	lap_times.append(lap_duration)
-	lap_start_time = race_time
+	var lap_duration := race_time - float(racer["lap_start_time"])
+	(racer["lap_times"] as Array[float]).append(lap_duration)
+	racer["lap_start_time"] = race_time
 
-	if current_lap < race_definition.total_laps:
-		current_lap += 1
-		next_checkpoint_idx = 0
-		_refresh_gate_visuals()
-		lap_changed.emit(current_lap, race_definition.total_laps)
-		race_notice_requested.emit("LAP %d / %d" % [current_lap, race_definition.total_laps])
+	var r_lap := int(racer["current_lap"])
+	if r_lap < race_definition.total_laps:
+		r_lap += 1
+		racer["current_lap"] = r_lap
+		racer["next_checkpoint_idx"] = 0
+		if is_player:
+			current_lap = r_lap
+			next_checkpoint_idx = 0
+			lap_start_time = race_time
+			lap_times = (racer["lap_times"] as Array[float]).duplicate()
+			_refresh_gate_visuals()
+			lap_changed.emit(current_lap, race_definition.total_laps)
+			race_notice_requested.emit("LAP %d / %d" % [current_lap, race_definition.total_laps])
 	else:
-		_complete_race()
+		_finish_order_counter += 1
+		racer["finished"] = true
+		racer["finish_time"] = race_time
+		racer["finish_rank"] = _finish_order_counter
+		racer_finished.emit(String(racer["id"]), String(racer["name"]), _finish_order_counter, race_time)
+
+		if is_player:
+			lap_times = (racer["lap_times"] as Array[float]).duplicate()
+			_complete_race()
+		else:
+			var ai := racer["ai"] as RaceAIController
+			var veh := racer["vehicle"] as StreetVehicle
+			if ai:
+				ai.set_active(false)
+			if veh:
+				veh.race_controls_locked = true
+			race_notice_requested.emit("%s FINISHED #%d!" % [String(racer["name"]).to_upper(), _finish_order_counter])
 
 
-func _handle_checkpoint_crossed(cp_idx: int) -> void:
-	if state != RaceState.RACING or _finish_triggered:
+func _handle_checkpoint_crossed(racer: Dictionary, cp_idx: int) -> void:
+	if state != RaceState.RACING or bool(racer["finished"]):
 		return
 
-	if cp_idx == next_checkpoint_idx:
-		next_checkpoint_idx += 1
-		_set_off_route(false)
-		_refresh_gate_visuals()
-		checkpoint_passed.emit(next_checkpoint_idx, _checkpoints.size(), current_lap)
-	else:
+	var is_player: bool = bool(racer["is_player"])
+	var expected := int(racer["next_checkpoint_idx"])
+	if cp_idx == expected:
+		racer["next_checkpoint_idx"] = expected + 1
+		if is_player:
+			next_checkpoint_idx = expected + 1
+			_set_off_route(false)
+			_refresh_gate_visuals()
+			checkpoint_passed.emit(next_checkpoint_idx, _checkpoints.size(), current_lap)
+	elif is_player:
 		var now_ms := Time.get_ticks_msec()
 		if now_ms >= _wrong_cp_cooldown_until_ms:
 			_wrong_cp_cooldown_until_ms = now_ms + 1600
-			wrong_checkpoint_crossed.emit(cp_idx, next_checkpoint_idx)
-			race_notice_requested.emit("WRONG CHECKPOINT — Head to CP %d" % (next_checkpoint_idx + 1))
+			wrong_checkpoint_crossed.emit(cp_idx, expected)
+			race_notice_requested.emit("WRONG CHECKPOINT — Head to CP %d" % (expected + 1))
 
 
 func _complete_race() -> void:
 	if _finish_triggered:
 		return
 	_finish_triggered = true
-	if _vehicle:
-		_vehicle.race_controls_locked = false
+	for r in _racers:
+		var veh := r["vehicle"] as StreetVehicle
+		var ai := r["ai"] as RaceAIController
+		if ai:
+			ai.set_active(false)
+		if veh:
+			veh.race_controls_locked = false if bool(r["is_player"]) else true
 	_set_off_route(false)
+	_sync_streamer_anchors(false)
 	_set_state(RaceState.COMPLETED)
 	_refresh_gate_visuals()
 
@@ -270,6 +415,9 @@ func _complete_race() -> void:
 	for lt in lap_times:
 		if lt < best_lap:
 			best_lap = lt
+
+	var standings := get_sorted_standings()
+	var player_rank := get_player_rank()
 
 	var results := {
 		"race_id": race_definition.race_id,
@@ -279,8 +427,65 @@ func _complete_race() -> void:
 		"checkpoints_per_lap": _checkpoints.size(),
 		"lap_times": lap_times.duplicate(),
 		"best_lap": best_lap,
+		"player_rank": player_rank,
+		"total_racers": _racers.size(),
+		"standings": standings,
 	}
 	race_completed.emit(results)
+
+
+func get_sorted_standings() -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	for r in _racers:
+		var veh := r["vehicle"] as Node3D
+		var cp_idx := int(r["next_checkpoint_idx"])
+		var target_pos := get_target_position_for_cp(cp_idx)
+		var dist := veh.global_position.distance_to(target_pos) if veh else 0.0
+		var score := float(int(r["current_lap"])) * 100000.0 + float(cp_idx) * 1000.0 - dist
+		entries.append({
+			"id": String(r["id"]),
+			"name": String(r["name"]),
+			"is_player": bool(r["is_player"]),
+			"finished": bool(r["finished"]),
+			"finish_rank": int(r["finish_rank"]),
+			"finish_time": float(r["finish_time"]),
+			"current_lap": int(r["current_lap"]),
+			"next_checkpoint_idx": cp_idx,
+			"score": score,
+		})
+
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var af := bool(a["finished"])
+		var bf := bool(b["finished"])
+		if af != bf:
+			return af
+		if af and bf:
+			return int(a["finish_rank"]) < int(b["finish_rank"])
+		return float(a["score"]) > float(b["score"])
+	)
+	for i in range(entries.size()):
+		entries[i]["rank"] = i + 1
+	return entries
+
+
+func get_player_rank() -> int:
+	var standings := get_sorted_standings()
+	for s in standings:
+		if bool(s["is_player"]):
+			return int(s["rank"])
+	return 1
+
+
+func get_total_racers() -> int:
+	return max(1, _racers.size())
+
+
+func get_target_position_for_cp(cp_idx: int) -> Vector3:
+	if not race_definition:
+		return Vector3.ZERO
+	if cp_idx < _checkpoints.size():
+		return _checkpoints[cp_idx].global_position
+	return race_definition.start_gate_pos
 
 
 func _update_off_route_check() -> void:

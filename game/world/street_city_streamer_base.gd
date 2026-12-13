@@ -7,6 +7,7 @@ extends Node3D
 const Layout := preload("res://game/world/street_city_layout.gd")
 
 @export var streaming_radius: int = 1
+@export var anchor_streaming_radius: int = 1
 @export var hysteresis_margin: float = 8.0
 @export var lighting_controller: Node
 
@@ -14,6 +15,8 @@ var _scenes: Dictionary = {}
 var _loaded_chunks: Dictionary = {} # Vector2i -> Node3D
 var _player_chunk: Vector2i = Vector2i(9999, 9999)
 var _player_node: Node3D = null
+var _tracked_anchors: Array[Node3D] = []
+var _anchor_chunks: Dictionary = {} # int (instance_id) -> Vector2i
 var _light_cull_timer: float = 0.0
 var _last_load_ms: float = 0.0
 var _pending_chunks: Array[Vector2i] = []
@@ -51,6 +54,15 @@ func _process(delta: float) -> void:
 		if new_chunk != _player_chunk:
 			_player_chunk = new_chunk
 			_sync_chunks_around(_player_chunk, true)
+	else:
+		for anchor in _tracked_anchors:
+			if is_instance_valid(anchor) and anchor.is_inside_tree():
+				var ac := Layout.world_to_chunk(anchor.global_position)
+				var aid := anchor.get_instance_id()
+				if not _anchor_chunks.has(aid) or _anchor_chunks[aid] != ac:
+					_anchor_chunks[aid] = ac
+					_sync_chunks_around(_player_chunk, true)
+					break
 
 	if not _pending_unload_chunks.is_empty():
 		var old_node: Node3D = _pending_unload_chunks.pop_front()
@@ -66,6 +78,17 @@ func _process(delta: float) -> void:
 	if _light_cull_timer >= 0.25:
 		_light_cull_timer = 0.0
 		_cull_distant_streetlights(pos)
+
+
+func set_tracked_anchors(anchors: Array[Node3D]) -> void:
+	_tracked_anchors.clear()
+	_anchor_chunks.clear()
+	for a in anchors:
+		if is_instance_valid(a):
+			_tracked_anchors.append(a)
+			_anchor_chunks[a.get_instance_id()] = Layout.world_to_chunk(a.global_position)
+	if _player_chunk != Vector2i(9999, 9999):
+		_sync_chunks_around(_player_chunk, false)
 
 
 func force_update_streaming(pos: Vector3) -> void:
@@ -112,6 +135,13 @@ func _sync_chunks_around(center_chunk: Vector2i, staggered: bool = false) -> voi
 		for dx in range(-streaming_radius, streaming_radius + 1):
 			var c := Vector2i(center_chunk.x + dx, center_chunk.y + dz)
 			wanted[c] = true
+	for anchor in _tracked_anchors:
+		if is_instance_valid(anchor) and anchor.is_inside_tree():
+			var ac := Layout.world_to_chunk(anchor.global_position)
+			_anchor_chunks[anchor.get_instance_id()] = ac
+			for dz in range(-anchor_streaming_radius, anchor_streaming_radius + 1):
+				for dx in range(-anchor_streaming_radius, anchor_streaming_radius + 1):
+					wanted[Vector2i(ac.x + dx, ac.y + dz)] = true
 
 	for existing in _loaded_chunks.keys():
 		if not wanted.has(existing):
@@ -173,4 +203,6 @@ func _exit_tree() -> void:
 	_pending_chunks.clear()
 	_loaded_chunks.clear()
 	_scenes.clear()
+	_tracked_anchors.clear()
+	_anchor_chunks.clear()
 	_player_node = null

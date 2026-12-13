@@ -31,6 +31,10 @@ signal notice_requested(message: String)
 @export var camera_follow_lerp: float = 8.5
 @export var camera_mouse_sens: float = 0.002
 
+@export_group("AI & Appearance")
+@export var ai_controlled: bool = false
+@export var body_paint_color: Color = Color(-1.0, -1.0, -1.0, 1.0)
+
 const INTERACT_COOLDOWN := 0.35
 const CURB_STEP_HEIGHT := 0.18
 const WHEEL_RADIUS := 0.33
@@ -59,6 +63,9 @@ const CAMERA_SPHERE_RADIUS := 0.22
 
 var is_occupied: bool = false
 var race_controls_locked: bool = false
+var _ai_throttle: float = 0.0
+var _ai_steer_in: float = 0.0
+var _ai_handbrake: bool = false
 var _driver: CharacterBody3D = null
 var _forward_speed: float = 0.0
 var _prev_forward_speed: float = 0.0
@@ -140,8 +147,53 @@ func _ready() -> void:
 	_cam_ray_query.collision_mask = 1
 	_cam_ray_query.exclude = _ray_excl
 
+	_apply_body_paint_color()
+	if ai_controlled:
+		set_ai_controlled(true)
+
 	_update_driving_hud()
 	_update_lights(false)
+
+
+func _apply_body_paint_color() -> void:
+	if body_paint_color.r < 0.0 or not chassis_visual:
+		return
+	var lower := chassis_visual.get_node_or_null("LowerHull") as MeshInstance3D
+	if not lower or not lower.get_active_material(0):
+		return
+	var paint_mat := lower.get_active_material(0).duplicate() as StandardMaterial3D
+	if not paint_mat:
+		return
+	paint_mat.albedo_color = body_paint_color
+	for part_name in ["LowerHull", "HoodSlope", "TrunkDeck", "B_Pillar", "CabinRoof", "Mirror_L", "Mirror_R"]:
+		var mi := chassis_visual.get_node_or_null(part_name) as MeshInstance3D
+		if mi:
+			mi.material_override = paint_mat
+
+
+func set_ai_controlled(enabled: bool) -> void:
+	ai_controlled = enabled
+	if ai_controlled:
+		is_occupied = false
+		_driver = null
+		for door in [door_left, door_right]:
+			if door:
+				door.prompt_text = ""
+				door.monitoring = false
+				door.collision_layer = 0
+		if cam:
+			cam.current = false
+		if drive_hud:
+			if drive_hud.has_method("set_active"):
+				drive_hud.set_active(false)
+			drive_hud.visible = false
+		_update_lights(false)
+
+
+func set_ai_inputs(throttle: float, steer_in: float, handbrake: bool) -> void:
+	_ai_throttle = clampf(throttle, -1.0, 1.0)
+	_ai_steer_in = clampf(steer_in, -1.0, 1.0)
+	_ai_handbrake = handbrake
 
 
 func _setup_inputs() -> void:
@@ -171,7 +223,7 @@ func _on_door_interacted(by: Node) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_occupied or not is_inside_tree() or get_tree().paused:
+	if ai_controlled or not is_occupied or not is_inside_tree() or get_tree().paused:
 		return
 
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -195,7 +247,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func enter_vehicle(player: CharacterBody3D) -> void:
-	if is_occupied or not player:
+	if ai_controlled or is_occupied or not player:
 		return
 	_last_toggle_time = Time.get_ticks_msec() / 1000.0
 	_driver = player
@@ -356,10 +408,11 @@ func _physics_process(delta: float) -> void:
 	var active_grip := lateral_grip
 	_hud_handbrake_active = false
 
-	if is_occupied and not paused and not race_controls_locked:
-		var throttle := Input.get_action_strength("move_forward") - Input.get_action_strength("move_back")
-		var steer_in := Input.get_action_strength("move_left") - Input.get_action_strength("move_right")
-		var handbrake := Input.is_action_pressed("handbrake")
+	var has_driver := is_occupied or ai_controlled
+	if has_driver and not paused and not race_controls_locked:
+		var throttle: float = _ai_throttle if ai_controlled else (Input.get_action_strength("move_forward") - Input.get_action_strength("move_back"))
+		var steer_in: float = _ai_steer_in if ai_controlled else (Input.get_action_strength("move_left") - Input.get_action_strength("move_right"))
+		var handbrake: bool = _ai_handbrake if ai_controlled else Input.is_action_pressed("handbrake")
 		_hud_handbrake_active = handbrake
 
 		var speed_ratio := clampf(absf(_forward_speed) / maxf(max_forward_speed, 0.01), 0.0, 1.0)
@@ -417,14 +470,14 @@ func _physics_process(delta: float) -> void:
 		_reverse_hold_timer = 0.0
 		_steer_angle = lerpf(_steer_angle, 0.0, clampf(steer_return_speed * delta, 0.0, 1.0))
 		_forward_speed = move_toward(_forward_speed, 0.0, handbrake_rate * 0.65 * delta)
-		if is_occupied and race_controls_locked:
+		if has_driver and race_controls_locked:
 			_forward_speed = 0.0
 			_hud_handbrake_active = true
 			braking_visual = true
 
 	var forward_dir := -transform.basis.z
 	var blended_horiz := Vector3(velocity.x, 0.0, velocity.z).lerp(forward_dir * _forward_speed, clampf(active_grip * delta, 0.0, 1.0))
-	if _wall_blocked_normal != Vector3.ZERO and is_occupied and not paused:
+	if _wall_blocked_normal != Vector3.ZERO and has_driver and not paused and not race_controls_locked:
 		blended_horiz += _wall_blocked_normal * 0.75
 	velocity.x = blended_horiz.x
 	velocity.z = blended_horiz.z
@@ -453,8 +506,9 @@ func _physics_process(delta: float) -> void:
 		_driver.global_position = global_position + Vector3(0.0, 0.75, 0.0)
 
 	_update_visual_rig(delta, braking_visual)
-	_update_camera(delta)
-	_update_driving_hud()
+	if not ai_controlled:
+		_update_camera(delta)
+		_update_driving_hud()
 
 
 func _apply_grounding_gravity(delta: float) -> void:
@@ -512,20 +566,22 @@ func _update_visual_rig(delta: float, braking: bool) -> void:
 
 
 func _update_lights(braking: bool) -> void:
-	var occ_int := 1 if is_occupied else 0
+	var active_veh := is_occupied or ai_controlled
+	var occ_int := 1 if active_veh else 0
 	var brk_int := 1 if braking else 0
 	if occ_int == _last_lights_occupied and brk_int == _last_lights_braking:
 		return
 	_last_lights_occupied = occ_int
 	_last_lights_braking = brk_int
 	if _tail_mat:
-		_tail_mat.emission_energy_multiplier = 2.8 if (braking and is_occupied) else (1.1 if is_occupied else 0.3)
+		_tail_mat.emission_energy_multiplier = 2.8 if (braking and active_veh) else (1.1 if active_veh else 0.3)
 	for hmat in _headlight_mats:
-		hmat.emission_energy_multiplier = 1.9 if is_occupied else 0.35
+		hmat.emission_energy_multiplier = 1.9 if active_veh else 0.35
+	var spot_on := is_occupied and not ai_controlled
 	if head_light_spot:
-		head_light_spot.visible = is_occupied
+		head_light_spot.visible = spot_on
 	if head_light_spot_r:
-		head_light_spot_r.visible = is_occupied
+		head_light_spot_r.visible = spot_on
 
 
 func _update_camera(delta: float) -> void:
@@ -566,6 +622,12 @@ func _update_camera_obstruction(delta: float) -> void:
 
 func _update_driving_hud() -> void:
 	if not drive_hud:
+		return
+	if ai_controlled:
+		if drive_hud.visible:
+			if drive_hud.has_method("set_active"):
+				drive_hud.set_active(false)
+			drive_hud.visible = false
 		return
 	if drive_hud.has_method("set_active"):
 		if not is_occupied:
