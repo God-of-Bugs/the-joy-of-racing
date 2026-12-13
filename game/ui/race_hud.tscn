@@ -1,0 +1,254 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/ui/race_hud.gd" id="1_rhud"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_telem"]
+bg_color = Color(0.05, 0.07, 0.1, 0.88)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 2
+border_width_bottom = 1
+border_color = Color(0.95, 0.64, 0.16, 0.88)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_countdown"]
+bg_color = Color(0.04, 0.06, 0.09, 0.90)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.98, 0.70, 0.22, 0.92)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_alert"]
+bg_color = Color(0.18, 0.07, 0.07, 0.92)
+border_width_left = 2
+border_width_top = 1
+border_width_right = 2
+border_width_bottom = 1
+border_color = Color(0.96, 0.36, 0.28, 0.9)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_results"]
+bg_color = Color(0.05, 0.07, 0.11, 0.96)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.32, 0.86, 0.96, 0.92)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="RaceHUD" type="CanvasLayer"]
+layer = 14
+script = ExtResource("1_rhud")
+
+[node name="TelemetryCard" type="PanelContainer" parent="."]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -256.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = 110.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_telem")
+
+[node name="Margin" type="MarginContainer" parent="TelemetryCard"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 8
+
+[node name="VBox" type="VBoxContainer" parent="TelemetryCard/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="TitleLabel" type="Label" parent="TelemetryCard/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.68, 0.22, 1)
+theme_override_font_sizes/font_size = 11
+text = "VIKAS MARG GRAND LOOP"
+horizontal_alignment = 2
+
+[node name="StatsRow" type="HBoxContainer" parent="TelemetryCard/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+alignment = 2
+
+[node name="LapLabel" type="Label" parent="TelemetryCard/Margin/VBox/StatsRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.97, 0.99, 1)
+theme_override_font_sizes/font_size = 13
+text = "LAP 1 / 2"
+
+[node name="CheckpointLabel" type="Label" parent="TelemetryCard/Margin/VBox/StatsRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.45, 0.88, 0.98, 1)
+theme_override_font_sizes/font_size = 13
+text = "CP 0 / 6"
+
+[node name="TimerLabel" type="Label" parent="TelemetryCard/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.97, 0.99, 1)
+theme_override_font_sizes/font_size = 20
+text = "00:00.00"
+horizontal_alignment = 2
+
+[node name="OffRouteLabel" type="Label" parent="TelemetryCard/Margin/VBox"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.42, 0.28, 1)
+theme_override_font_sizes/font_size = 11
+text = "OFF ROUTE — RETURN TO CHECKPOINT"
+horizontal_alignment = 2
+
+[node name="CountdownPanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -90.0
+offset_top = 74.0
+offset_right = 90.0
+offset_bottom = 138.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_countdown")
+
+[node name="Margin" type="MarginContainer" parent="CountdownPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 6
+
+[node name="CountdownLabel" type="Label" parent="CountdownPanel/Margin"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.72, 0.22, 1)
+theme_override_font_sizes/font_size = 36
+text = "3"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="AlertPanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -210.0
+offset_top = 144.0
+offset_right = 210.0
+offset_bottom = 178.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_alert")
+
+[node name="Margin" type="MarginContainer" parent="AlertPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 6
+
+[node name="AlertLabel" type="Label" parent="AlertPanel/Margin"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.88, 0.86, 1)
+theme_override_font_sizes/font_size = 12
+text = "WRONG CHECKPOINT"
+horizontal_alignment = 1
+
+[node name="ResultsOverlay" type="CenterContainer" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ResultsCard" type="PanelContainer" parent="ResultsOverlay"]
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_results")
+
+[node name="Margin" type="MarginContainer" parent="ResultsOverlay/ResultsCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="VBox" type="VBoxContainer" parent="ResultsOverlay/ResultsCard/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="FinishedBanner" type="Label" parent="ResultsOverlay/ResultsCard/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.96, 0.56, 1)
+theme_override_font_sizes/font_size = 12
+text = "CHECKERED FLAG // STREET RACE COMPLETE"
+horizontal_alignment = 1
+
+[node name="RaceNameLabel" type="Label" parent="ResultsOverlay/ResultsCard/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.97, 0.99, 1)
+theme_override_font_sizes/font_size = 22
+text = "VIKAS MARG GRAND LOOP"
+horizontal_alignment = 1
+
+[node name="Sep" type="HSeparator" parent="ResultsOverlay/ResultsCard/Margin/VBox"]
+layout_mode = 2
+
+[node name="TotalTimeLabel" type="Label" parent="ResultsOverlay/ResultsCard/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.72, 0.22, 1)
+theme_override_font_sizes/font_size = 20
+text = "TOTAL TIME:  00:00.00"
+horizontal_alignment = 1
+
+[node name="BestLapLabel" type="Label" parent="ResultsOverlay/ResultsCard/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.45, 0.88, 0.98, 1)
+theme_override_font_sizes/font_size = 14
+text = "BEST LAP:    00:00.00"
+horizontal_alignment = 1
+
+[node name="SplitsLabel" type="Label" parent="ResultsOverlay/ResultsCard/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.84, 0.92, 1)
+theme_override_font_sizes/font_size = 12
+text = "Lap 1: 00:00.00  |  Lap 2: 00:00.00"
+horizontal_alignment = 1
+
+[node name="BtnRow" type="HBoxContainer" parent="ResultsOverlay/ResultsCard/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="RestartBtn" type="Button" parent="ResultsOverlay/ResultsCard/Margin/VBox/BtnRow"]
+custom_minimum_size = Vector2(180, 38)
+layout_mode = 2
+text = "RESTART RACE"
+
+[node name="FreeRoamBtn" type="Button" parent="ResultsOverlay/ResultsCard/Margin/VBox/BtnRow"]
+custom_minimum_size = Vector2(180, 38)
+layout_mode = 2
+text = "FREE ROAM"

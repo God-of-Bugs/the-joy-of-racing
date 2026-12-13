@@ -6,6 +6,8 @@ const StreetSettings := preload("res://game/core/street_settings.gd")
 const StreetCityLayout := preload("res://game/world/street_city_layout.gd")
 
 signal warp_requested(district_id: String)
+signal restart_race_requested
+signal pause_toggled(is_paused: bool)
 signal return_to_menu_requested
 signal quit_requested
 
@@ -15,6 +17,7 @@ var _suspended_layers: Array[CanvasLayer] = []
 
 @onready var main_card: PanelContainer = $Backdrop/SafeMargin/CenterBox/MainCard
 @onready var resume_btn: Button = $Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/ResumeBtn
+@onready var restart_race_btn: Button = $Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/RestartRaceBtn
 @onready var warp_option: OptionButton = $Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/WarpRow/WarpSelect
 @onready var warp_btn: Button = $Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/WarpRow/WarpGoBtn
 @onready var sens_slider: HSlider = $Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/SensRow/SensSlider
@@ -39,6 +42,8 @@ func _ready() -> void:
 		warp_option.add_item(String(d_info.get("name", d_key)))
 
 	resume_btn.pressed.connect(close_pause)
+	if restart_race_btn:
+		restart_race_btn.pressed.connect(_on_restart_race_pressed)
 	warp_btn.pressed.connect(_on_warp_pressed)
 	menu_btn.pressed.connect(_on_menu_pressed)
 	quit_btn.pressed.connect(func(): quit_requested.emit())
@@ -74,6 +79,7 @@ func open_pause() -> void:
 	_suspend_hud_layers()
 	visible = true
 	_sync_controls()
+	pause_toggled.emit(true)
 	_apply_deferred_focus.bind(resume_btn).call_deferred()
 
 
@@ -86,6 +92,7 @@ func close_pause() -> void:
 	get_tree().paused = false
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = _prev_mouse_mode
+	pause_toggled.emit(false)
 
 
 func _suspend_hud_layers() -> void:
@@ -133,6 +140,18 @@ func _on_vol_changed(val: float) -> void:
 func _on_vsync_changed(idx: int) -> void:
 	StreetSettings.vsync_enabled = (idx == 1)
 	StreetSettings.save_settings()
+
+
+func set_race_active(active: bool) -> void:
+	if restart_race_btn:
+		restart_race_btn.visible = active
+	if resume_btn:
+		resume_btn.text = "RESUME RACE [ESC]" if active else "RESUME FREE ROAM [ESC]"
+
+
+func _on_restart_race_pressed() -> void:
+	close_pause()
+	restart_race_requested.emit()
 
 
 func _on_warp_pressed() -> void:

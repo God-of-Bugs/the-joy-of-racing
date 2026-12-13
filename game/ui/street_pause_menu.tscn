@@ -70,6 +70,11 @@ layout_mode = 2
 layout_mode = 2
 text = "RESUME FREE ROAM [ESC]"
 
+[node name="RestartRaceBtn" type="Button" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox"]
+visible = false
+layout_mode = 2
+text = "RESTART RACE"
+
 [node name="WarpRow" type="HBoxContainer" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox"]
 layout_mode = 2
 theme_override_constants/separation = 8

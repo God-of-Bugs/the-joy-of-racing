@@ -7,6 +7,8 @@
 [ext_resource type="PackedScene" path="res://game/vehicles/street_vehicle.tscn" id="5_sv"]
 [ext_resource type="PackedScene" path="res://game/ui/shared_city_hud.tscn" id="6_hud"]
 [ext_resource type="PackedScene" path="res://game/ui/street_pause_menu.tscn" id="7_pm"]
+[ext_resource type="Script" path="res://game/race/race_manager.gd" id="8_rm"]
+[ext_resource type="PackedScene" path="res://game/ui/race_hud.tscn" id="9_rhud"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sc"]
 sky_top_color = Color(0.02, 0.03, 0.07, 1)
@@ -63,6 +65,9 @@ lighting_controller = NodePath("../StreetLightingController")
 
 [node name="DistrictBeacons" type="Node3D" parent="."]
 
+[node name="RaceManager" type="Node3D" parent="."]
+script = ExtResource("8_rm")
+
 [node name="StreetPlayer" parent="." instance=ExtResource("4_sp")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.4, 1.05, 18)
 
@@ -74,3 +79,5 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.8, 0.02, 16)
 [node name="SharedCityHUD" parent="UI" instance=ExtResource("6_hud")]
 
 [node name="StreetPauseMenu" parent="UI" instance=ExtResource("7_pm")]
+
+[node name="RaceHUD" parent="UI" instance=ExtResource("9_rhud")]

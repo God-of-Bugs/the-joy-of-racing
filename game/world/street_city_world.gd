@@ -6,6 +6,9 @@ extends Node3D
 const StreetSettings := preload("res://game/core/street_settings.gd")
 const StreetCityLayout := preload("res://game/world/street_city_layout.gd")
 const DistrictBeacon := preload("res://game/world/district_beacon.gd")
+const RaceDefinition := preload("res://game/race/race_definition.gd")
+const RaceManager := preload("res://game/race/race_manager.gd")
+const RaceHUD := preload("res://game/ui/race_hud.gd")
 
 signal return_to_menu_requested
 
@@ -14,7 +17,9 @@ signal return_to_menu_requested
 @onready var player: CharacterBody3D = $StreetPlayer
 @onready var vehicle: CharacterBody3D = $StreetVehicle
 @onready var beacons_root: Node3D = $DistrictBeacons
+@onready var race_manager: RaceManager = get_node_or_null("RaceManager") as RaceManager
 @onready var city_hud: CanvasLayer = $UI/SharedCityHUD
+@onready var race_hud: RaceHUD = get_node_or_null("UI/RaceHUD") as RaceHUD
 @onready var pause_menu: CanvasLayer = $UI/StreetPauseMenu
 
 var _initial_district: String = "hub"
@@ -34,12 +39,15 @@ func _ready() -> void:
 		_update_lighting_hud()
 
 	_spawn_district_beacons()
+	_setup_race_system()
 
 	if vehicle and vehicle.has_signal("notice_requested"):
 		vehicle.notice_requested.connect(func(msg: String): city_hud.show_notice(msg, 2.8))
 
 	if pause_menu:
 		pause_menu.warp_requested.connect(_on_warp_requested)
+		pause_menu.restart_race_requested.connect(_on_restart_race_requested)
+		pause_menu.pause_toggled.connect(_on_pause_toggled)
 		pause_menu.return_to_menu_requested.connect(func(): return_to_menu_requested.emit())
 		pause_menu.quit_requested.connect(func():
 			StreetSettings.save_settings()
@@ -102,14 +110,91 @@ func _process(_delta: float) -> void:
 		_last_zone_name = zname
 		city_hud.set_district(zname, String(zinfo.get("role", "Open Street Roam")))
 
-	var target_id := StreetCityLayout.BEACON_ORDER[_active_beacon_idx]
-	var target_info: Dictionary = StreetCityLayout.DISTRICTS[target_id]
 	var active_cam := get_viewport().get_camera_3d()
 	var cam_yaw := active_cam.global_rotation.y if active_cam else 0.0
-	city_hud.update_beacon_compass(String(target_info["beacon_label"]), target_info["beacon_pos"] as Vector3, pos, cam_yaw)
+	if race_manager and race_manager.is_race_active():
+		city_hud.update_beacon_compass(
+			race_manager.get_active_target_label(),
+			race_manager.get_active_target_position(),
+			pos,
+			cam_yaw
+		)
+		if race_hud:
+			race_hud.update_race_telemetry(
+				race_manager.race_definition.race_name,
+				race_manager.current_lap,
+				race_manager.race_definition.total_laps,
+				race_manager.next_checkpoint_idx,
+				race_manager.race_definition.checkpoints.size(),
+				race_manager.race_time,
+				race_manager.is_off_route
+			)
+	else:
+		var target_id := StreetCityLayout.BEACON_ORDER[_active_beacon_idx]
+		var target_info: Dictionary = StreetCityLayout.DISTRICTS[target_id]
+		city_hud.update_beacon_compass(String(target_info["beacon_label"]), target_info["beacon_pos"] as Vector3, pos, cam_yaw)
+
+
+func _setup_race_system() -> void:
+	if not race_manager:
+		return
+	var def := RaceDefinition.create_downtown_circuit()
+	race_manager.setup(def, vehicle as StreetVehicle, player as StreetPlayer, streamer)
+	race_manager.countdown_tick.connect(func(_sec: int, text_str: String):
+		if race_hud:
+			race_hud.show_countdown(text_str, 1.0 if text_str == "GO!" else 0.92)
+	)
+	race_manager.race_notice_requested.connect(func(msg: String):
+		if race_hud:
+			race_hud.show_alert(msg, 2.0)
+	)
+	race_manager.race_completed.connect(func(results: Dictionary):
+		if race_hud:
+			race_hud.update_race_telemetry(
+				def.race_name,
+				def.total_laps,
+				def.total_laps,
+				def.checkpoints.size(),
+				def.checkpoints.size(),
+				float(results.get("total_time", 0.0)),
+				false
+			)
+			race_hud.show_results(results)
+		if pause_menu and pause_menu.has_method("set_race_active"):
+			pause_menu.set_race_active(false)
+	)
+	race_manager.race_state_changed.connect(func(new_state: int):
+		if pause_menu and pause_menu.has_method("set_race_active"):
+			pause_menu.set_race_active(new_state == RaceManager.RaceState.COUNTDOWN or new_state == RaceManager.RaceState.RACING or new_state == RaceManager.RaceState.PAUSED)
+		if race_hud and new_state == RaceManager.RaceState.IDLE:
+			race_hud.set_idle_preview(def.race_name)
+	)
+	if race_hud:
+		race_hud.set_idle_preview(def.race_name)
+		race_hud.restart_requested.connect(_on_restart_race_requested)
+		race_hud.free_roam_requested.connect(func():
+			if race_manager:
+				race_manager.abort_to_free_roam()
+		)
+
+
+func _on_restart_race_requested() -> void:
+	if race_hud:
+		race_hud.hide_results()
+	if race_manager:
+		race_manager.restart_race()
+
+
+func _on_pause_toggled(is_paused: bool) -> void:
+	if race_manager:
+		race_manager.notify_pause_changed(is_paused)
 
 
 func _on_warp_requested(district_id: String) -> void:
+	if race_manager and (race_manager.is_race_active() or race_manager.state == RaceManager.RaceState.COMPLETED):
+		if race_hud:
+			race_hud.hide_results()
+		race_manager.abort_to_free_roam()
 	warp_to_district(district_id, false)
 
 

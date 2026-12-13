@@ -58,6 +58,7 @@ const CAMERA_SPHERE_RADIUS := 0.22
 @onready var drive_hud: CanvasLayer = get_node_or_null("DrivingHUD") as CanvasLayer
 
 var is_occupied: bool = false
+var race_controls_locked: bool = false
 var _driver: CharacterBody3D = null
 var _forward_speed: float = 0.0
 var _prev_forward_speed: float = 0.0
@@ -184,6 +185,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_mouse_look_idle_time = 0.0
 
 	if event.is_action_pressed("interact"):
+		if race_controls_locked:
+			get_viewport().set_input_as_handled()
+			return
 		var now := Time.get_ticks_msec() / 1000.0
 		if now - _last_toggle_time >= INTERACT_COOLDOWN:
 			attempt_exit()
@@ -352,7 +356,7 @@ func _physics_process(delta: float) -> void:
 	var active_grip := lateral_grip
 	_hud_handbrake_active = false
 
-	if is_occupied and not paused:
+	if is_occupied and not paused and not race_controls_locked:
 		var throttle := Input.get_action_strength("move_forward") - Input.get_action_strength("move_back")
 		var steer_in := Input.get_action_strength("move_left") - Input.get_action_strength("move_right")
 		var handbrake := Input.is_action_pressed("handbrake")
@@ -413,6 +417,10 @@ func _physics_process(delta: float) -> void:
 		_reverse_hold_timer = 0.0
 		_steer_angle = lerpf(_steer_angle, 0.0, clampf(steer_return_speed * delta, 0.0, 1.0))
 		_forward_speed = move_toward(_forward_speed, 0.0, handbrake_rate * 0.65 * delta)
+		if is_occupied and race_controls_locked:
+			_forward_speed = 0.0
+			_hud_handbrake_active = true
+			braking_visual = true
 
 	var forward_dir := -transform.basis.z
 	var blended_horiz := Vector3(velocity.x, 0.0, velocity.z).lerp(forward_dir * _forward_speed, clampf(active_grip * delta, 0.0, 1.0))
