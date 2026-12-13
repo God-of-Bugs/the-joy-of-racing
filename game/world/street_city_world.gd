@@ -10,6 +10,9 @@ const RaceDefinition := preload("res://game/race/race_definition.gd")
 const RaceManager := preload("res://game/race/race_manager.gd")
 const RaceAIController := preload("res://game/race/race_ai_controller.gd")
 const RaceHUD := preload("res://game/ui/race_hud.gd")
+const WorldMapDatabase := preload("res://game/world/map/world_map_database.gd")
+const MinimapHUD := preload("res://game/ui/minimap_hud.gd")
+const WorldMapOverlay := preload("res://game/ui/world_map_overlay.gd")
 const VEHICLE_SCENE := preload("res://game/vehicles/street_vehicle.tscn")
 
 signal return_to_menu_requested
@@ -22,6 +25,8 @@ signal return_to_menu_requested
 @onready var race_manager: RaceManager = get_node_or_null("RaceManager") as RaceManager
 @onready var city_hud: CanvasLayer = $UI/SharedCityHUD
 @onready var race_hud: RaceHUD = get_node_or_null("UI/RaceHUD") as RaceHUD
+@onready var minimap_hud: MinimapHUD = get_node_or_null("UI/MinimapHUD") as MinimapHUD
+@onready var world_map: WorldMapOverlay = get_node_or_null("UI/WorldMapOverlay") as WorldMapOverlay
 @onready var pause_menu: CanvasLayer = $UI/StreetPauseMenu
 
 var _initial_district: String = "hub"
@@ -29,6 +34,13 @@ var _active_beacon_idx: int = 1 # Start compass guiding toward Downtown Race Gri
 var _last_zone_name: String = ""
 var _rival_vehicle: StreetVehicle = null
 var _rival_ai: RaceAIController = null
+var _map_db: WorldMapDatabase = null
+var _wp_active: bool = false
+var _wp_name: String = ""
+var _wp_pos: Vector3 = Vector3.ZERO
+var _wp_points: PackedVector2Array = PackedVector2Array()
+var _wp_route_dist: float = 0.0
+var _wp_last_calc_pos: Vector2 = Vector2(99999.0, 99999.0)
 
 
 func set_initial_district(district_id: String) -> void:
@@ -44,6 +56,7 @@ func _ready() -> void:
 
 	_spawn_district_beacons()
 	_setup_race_system()
+	_setup_navigation_map()
 
 	if vehicle and vehicle.has_signal("notice_requested"):
 		vehicle.notice_requested.connect(func(msg: String): city_hud.show_notice(msg, 2.8))
@@ -83,6 +96,16 @@ func _spawn_district_beacons() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if pause_menu and "is_open" in pause_menu and pause_menu.is_open:
+		return
+	if event.is_action_pressed("toggle_map"):
+		if world_map:
+			if world_map.is_open:
+				world_map.close_map()
+			elif not get_tree().paused:
+				world_map.open_map()
+		get_viewport().set_input_as_handled()
+		return
 	if get_tree().paused:
 		return
 	if event.is_action_pressed("cycle_beacon"):
@@ -121,16 +144,26 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 func _process(_delta: float) -> void:
 	if not player or not city_hud:
 		return
-	var pos := vehicle.global_position if (vehicle and vehicle.is_occupied) else player.global_position
+	var driving: bool = (vehicle != null and bool(vehicle.is_occupied))
+	var pos := vehicle.global_position if driving else player.global_position
+	var p_model := player.get_node_or_null("Model") as Node3D
+	var heading_yaw: float = vehicle.rotation.y if driving else (p_model.rotation.y if p_model else 0.0)
+
 	var zinfo := StreetCityLayout.get_zone_info(pos)
 	var zname := String(zinfo.get("name", "Metro Sector"))
 	if zname != _last_zone_name:
 		_last_zone_name = zname
 		city_hud.set_district(zname, String(zinfo.get("role", "Open Street Roam")))
 
+	_update_active_waypoint(pos)
+
 	var active_cam := get_viewport().get_camera_3d()
 	var cam_yaw := active_cam.global_rotation.y if active_cam else 0.0
-	if race_manager and race_manager.is_race_active():
+	var is_racing := (race_manager != null and race_manager.is_race_active())
+	var active_cp := -1
+	if is_racing:
+		if race_manager.next_checkpoint_idx < race_manager.race_definition.checkpoints.size():
+			active_cp = race_manager.next_checkpoint_idx
 		city_hud.update_beacon_compass(
 			race_manager.get_active_target_label(),
 			race_manager.get_active_target_position(),
@@ -149,10 +182,105 @@ func _process(_delta: float) -> void:
 				race_manager.get_player_rank(),
 				race_manager.get_total_racers()
 			)
+	elif _wp_active:
+		city_hud.update_beacon_compass("GPS // " + _wp_name.to_upper(), _wp_pos, pos, cam_yaw, _wp_route_dist)
 	else:
 		var target_id := StreetCityLayout.BEACON_ORDER[_active_beacon_idx]
 		var target_info: Dictionary = StreetCityLayout.DISTRICTS[target_id]
 		city_hud.update_beacon_compass(String(target_info["beacon_label"]), target_info["beacon_pos"] as Vector3, pos, cam_yaw)
+
+	var has_rival := (_rival_vehicle != null and is_instance_valid(_rival_vehicle))
+	var rival_pos := _rival_vehicle.global_position if has_rival else Vector3.ZERO
+	var rival_yaw := _rival_vehicle.rotation.y if has_rival else 0.0
+	if minimap_hud:
+		minimap_hud.update_state(pos, heading_yaw, has_rival, rival_pos, rival_yaw, is_racing, active_cp)
+	if world_map:
+		world_map.update_actors(pos, heading_yaw, has_rival, rival_pos, rival_yaw, is_racing, active_cp)
+
+
+func _setup_navigation_map() -> void:
+	var rdef := race_manager.race_definition if (race_manager and race_manager.race_definition) else RaceDefinition.create_downtown_circuit()
+	_map_db = WorldMapDatabase.new(rdef)
+	if minimap_hud:
+		minimap_hud.set_map_database(_map_db)
+	if world_map:
+		world_map.set_map_database(_map_db)
+		if not world_map.map_toggled.is_connected(_on_world_map_toggled):
+			world_map.map_toggled.connect(_on_world_map_toggled)
+		if not world_map.waypoint_selected.is_connected(set_waypoint):
+			world_map.waypoint_selected.connect(set_waypoint)
+		if not world_map.waypoint_cleared.is_connected(clear_waypoint):
+			world_map.waypoint_cleared.connect(clear_waypoint)
+
+
+func _on_world_map_toggled(opened: bool) -> void:
+	if minimap_hud:
+		minimap_hud.visible = not opened
+	if race_manager:
+		race_manager.notify_pause_changed(opened)
+
+
+func set_waypoint(dest_name: String, dest_world: Vector3) -> bool:
+	if not _map_db:
+		return false
+	var cur_pos := vehicle.global_position if (vehicle and vehicle.is_occupied) else (player.global_position if player else Vector3.ZERO)
+	var route := _map_db.compute_route(cur_pos, dest_world)
+	if not bool(route.get("reachable", false)):
+		var msg := String(route.get("reason", "Destination unreachable"))
+		if world_map:
+			world_map.set_waypoint_route(false, "", Vector3.ZERO, PackedVector2Array(), 0.0, "UNREACHABLE\n" + msg)
+		if city_hud:
+			city_hud.show_notice("GPS // %s" % msg, 3.0)
+		return false
+	_wp_active = true
+	_wp_name = dest_name
+	_wp_pos = dest_world
+	_wp_points = route["points"]
+	_wp_route_dist = float(route["distance"])
+	_wp_last_calc_pos = Vector2(cur_pos.x, cur_pos.z)
+	if minimap_hud:
+		minimap_hud.set_waypoint_route(true, _wp_name, _wp_pos, _wp_points, _wp_route_dist)
+	if world_map:
+		world_map.set_waypoint_route(true, _wp_name, _wp_pos, _wp_points, _wp_route_dist)
+	if city_hud:
+		city_hud.show_notice("GPS ROUTE // %s (%d m)" % [_wp_name, int(roundf(_wp_route_dist))], 2.8)
+	return true
+
+
+func clear_waypoint(show_msg: bool = false) -> void:
+	_wp_active = false
+	_wp_name = ""
+	_wp_pos = Vector3.ZERO
+	_wp_points = PackedVector2Array()
+	_wp_route_dist = 0.0
+	if minimap_hud:
+		minimap_hud.set_waypoint_route(false, "", Vector3.ZERO, PackedVector2Array(), 0.0)
+	if world_map:
+		world_map.set_waypoint_route(false, "", Vector3.ZERO, PackedVector2Array(), 0.0)
+	if show_msg and city_hud:
+		city_hud.show_notice("GPS // Waypoint Cleared", 2.0)
+
+
+func _update_active_waypoint(cur_pos: Vector3) -> void:
+	if not _wp_active or not _map_db:
+		return
+	var p2 := Vector2(cur_pos.x, cur_pos.z)
+	if p2.distance_to(Vector2(_wp_pos.x, _wp_pos.z)) <= 12.0:
+		var arrived_name := _wp_name
+		clear_waypoint(false)
+		if city_hud:
+			city_hud.show_notice("ARRIVED // %s" % arrived_name, 3.0)
+		return
+	if p2.distance_to(_wp_last_calc_pos) >= 2.0:
+		var route := _map_db.compute_route(cur_pos, _wp_pos)
+		if bool(route.get("reachable", false)):
+			_wp_points = route["points"]
+			_wp_route_dist = float(route["distance"])
+			_wp_last_calc_pos = p2
+			if minimap_hud:
+				minimap_hud.set_waypoint_route(true, _wp_name, _wp_pos, _wp_points, _wp_route_dist)
+			if world_map:
+				world_map.set_waypoint_route(true, _wp_name, _wp_pos, _wp_points, _wp_route_dist)
 
 
 func _setup_race_system() -> void:

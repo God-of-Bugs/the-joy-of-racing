@@ -43,10 +43,11 @@ static func ensure_actions(horn_joy_button: int = JOY_BUTTON_Y) -> void:
 	_ensure_joy_axis("move_forward", JOY_AXIS_TRIGGER_RIGHT, 1.0, TRIGGER_DEADZONE)
 	_ensure_joy_axis("move_back", JOY_AXIS_TRIGGER_LEFT, 1.0, TRIGGER_DEADZONE)
 
-	# Gamepad buttons (A/Cross = Handbrake, B/Circle = Exit/Interact, Start = Pause)
+	# Gamepad buttons (A/Cross = Handbrake, B/Circle = Exit/Interact, Back/View = World Map, Start = Pause)
 	_ensure_joy_button("handbrake", JOY_BUTTON_A)
 	_ensure_joy_button("interact", JOY_BUTTON_B)
 	_ensure_joy_button("sprint", JOY_BUTTON_LEFT_STICK)
+	_ensure_joy_button("toggle_map", JOY_BUTTON_BACK)
 	if InputMap.has_action("ui_cancel"):
 		_ensure_joy_button("ui_cancel", JOY_BUTTON_START)
 

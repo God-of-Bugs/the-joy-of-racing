@@ -9,6 +9,8 @@
 [ext_resource type="PackedScene" path="res://game/ui/street_pause_menu.tscn" id="7_pm"]
 [ext_resource type="Script" path="res://game/race/race_manager.gd" id="8_rm"]
 [ext_resource type="PackedScene" path="res://game/ui/race_hud.tscn" id="9_rhud"]
+[ext_resource type="PackedScene" path="res://game/ui/minimap_hud.tscn" id="10_mini"]
+[ext_resource type="PackedScene" path="res://game/ui/world_map_overlay.tscn" id="11_wmap"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sc"]
 sky_top_color = Color(0.02, 0.03, 0.07, 1)
@@ -81,3 +83,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.8, 0.02, 16)
 [node name="StreetPauseMenu" parent="UI" instance=ExtResource("7_pm")]
 
 [node name="RaceHUD" parent="UI" instance=ExtResource("9_rhud")]
+
+[node name="MinimapHUD" parent="UI" instance=ExtResource("10_mini")]
+
+[node name="WorldMapOverlay" parent="UI" instance=ExtResource("11_wmap")]

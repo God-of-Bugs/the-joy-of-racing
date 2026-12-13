@@ -64,6 +64,10 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
+		if get_parent():
+			var wmap := get_parent().get_node_or_null("WorldMapOverlay")
+			if wmap and "is_open" in wmap and wmap.is_open:
+				return
 		if is_open:
 			close_pause()
 		else:

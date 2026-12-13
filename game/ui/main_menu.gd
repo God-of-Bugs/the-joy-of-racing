@@ -162,7 +162,7 @@ func _refresh_controls_body() -> void:
 	controls_body.text = (
 		"KEYBOARD\n"
 		+ "  W / A / S / D  —  Move On Foot / Accelerate & Steer Car\n"
-		+ "  H  —  Car Horn (hold to honk)\n"
+		+ "  H  —  Car Horn (hold to honk)    |    M  —  World Map & GPS Waypoint\n"
 		+ "  Space  —  Handbrake / Drift Slip    |    Shift / Ctrl  —  Sprint / Crouch\n"
 		+ "  E  —  Enter / Exit Car & District Beacons    |    Tab / L / Esc  —  Target / Time / Pause\n\n"
 		+ "GAMEPAD / BLUETOOTH CONTROLLER (USB & Android)\n"
@@ -170,7 +170,7 @@ func _refresh_controls_body() -> void:
 		+ "  Right Trigger (RT / R2)  —  Accelerate    |    Left Trigger (LT / L2)  —  Brake / Reverse\n"
 		+ "  A / Cross  —  Handbrake    |    B / Circle  —  Enter / Exit Car & Interact\n"
 		+ ("  %s  —  Car Horn (configurable in Settings)\n" % horn_gp)
-		+ "  Start / Menu  —  Pause"
+		+ "  Start / Menu  —  Pause    |    Back / View  —  World Map"
 	)
 
 

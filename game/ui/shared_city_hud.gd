@@ -29,11 +29,11 @@ func set_district(d_name: String, d_role: String) -> void:
 		district_role_lbl.text = d_role
 
 
-func update_beacon_compass(beacon_title: String, world_target: Vector3, player_pos: Vector3, cam_yaw: float) -> void:
+func update_beacon_compass(beacon_title: String, world_target: Vector3, player_pos: Vector3, cam_yaw: float, route_dist_m: float = -1.0) -> void:
 	var delta := Vector3(world_target.x - player_pos.x, 0.0, world_target.z - player_pos.z)
-	var dist_m := int(roundf(delta.length()))
+	var dist_m := int(roundf(route_dist_m if route_dist_m >= 0.0 else delta.length()))
 	if compass_target_lbl:
-		compass_target_lbl.text = "BEACON: %s  //  %d m  [TAB CYCLE]" % [beacon_title, dist_m]
+		compass_target_lbl.text = "BEACON: %s  //  %d m  [M MAP | TAB]" % [beacon_title, dist_m]
 	if compass_dir_lbl:
 		if dist_m <= 4:
 			compass_dir_lbl.text = "ON TARGET"
@@ -58,7 +58,7 @@ func _cardinal_for_delta(d: Vector3) -> String:
 func set_lighting_label(preset_name: String) -> void:
 	if lighting_lbl:
 		var short_name := preset_name.split(" ")[0]
-		lighting_lbl.text = "[WASD] Move/Drive  [H] Horn  [E] Car/Beacon  [Tab] Target  [L] %s  [Esc] Pause" % short_name
+		lighting_lbl.text = "[WASD] Drive  [M] Map  [H] Horn  [E] Use  [L] %s  [Esc]" % short_name
 
 
 func show_notice(msg: String, duration: float = 3.5) -> void:

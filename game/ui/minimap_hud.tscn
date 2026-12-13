@@ -1,0 +1,85 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/ui/minimap_hud.gd" id="1_mini"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_mini_card"]
+bg_color = Color(0.04, 0.06, 0.09, 0.90)
+border_width_left = 2
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 2
+border_color = Color(0.32, 0.78, 0.94, 0.82)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[node name="MinimapHUD" type="CanvasLayer"]
+layer = 10
+script = ExtResource("1_mini")
+
+[node name="MinimapCard" type="PanelContainer" parent="."]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -204.0
+offset_right = 200.0
+offset_bottom = -14.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_mini_card")
+
+[node name="Margin" type="MarginContainer" parent="MinimapCard"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 6
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 6
+theme_override_constants/margin_bottom = 6
+
+[node name="VBox" type="VBoxContainer" parent="MinimapCard/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="RadarClip" type="Control" parent="MinimapCard/Margin/VBox"]
+clip_contents = true
+custom_minimum_size = Vector2(170, 148)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="RadarCanvas" type="Control" parent="MinimapCard/Margin/VBox/RadarClip"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="NorthBadge" type="Label" parent="MinimapCard/Margin/VBox/RadarClip"]
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 0
+offset_left = 78.0
+offset_top = 4.0
+offset_right = 92.0
+offset_bottom = 18.0
+theme_override_colors/font_color = Color(0.98, 0.72, 0.24, 1)
+theme_override_font_sizes/font_size = 10
+text = "N"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="FooterRow" type="HBoxContainer" parent="MinimapCard/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="RouteLabel" type="Label" parent="MinimapCard/Margin/VBox/FooterRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.68, 0.86, 0.96, 0.95)
+theme_override_font_sizes/font_size = 10
+text = "[M] NAYAGARH MAP"
+horizontal_alignment = 1
+text_overrun_behavior = 3
