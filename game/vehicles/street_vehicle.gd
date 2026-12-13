@@ -4,26 +4,30 @@ class_name StreetVehicle
 extends CharacterBody3D
 
 const StreetSettings := preload("res://game/core/street_settings.gd")
+const StreetInput := preload("res://game/core/street_input.gd")
+const StreetHorn := preload("res://game/vehicles/street_horn.gd")
 
 signal driver_entered(driver: Node3D)
 signal driver_exited(driver: Node3D)
 signal notice_requested(message: String)
 
 @export_group("Handling")
-@export var max_forward_speed: float = 21.5
-@export var max_reverse_speed: float = 7.5
-@export var accel_rate: float = 14.5
-@export var reverse_accel_rate: float = 8.5
-@export var brake_rate: float = 25.5
-@export var handbrake_rate: float = 29.0
-@export var coast_drag: float = 2.2
-@export var max_steer_rad: float = 0.52
+@export var max_forward_speed: float = 26.5
+@export var max_reverse_speed: float = 8.0
+@export var accel_rate: float = 16.0
+@export var reverse_accel_rate: float = 9.0
+@export var brake_rate: float = 28.0
+@export var handbrake_rate: float = 31.0
+@export var coast_drag: float = 2.1
+@export var max_steer_rad: float = 0.44
 @export var steer_speed: float = 6.2
-@export var steer_return_speed: float = 8.8
-@export var turn_response: float = 2.8
-@export var handbrake_turn_boost: float = 1.26
-@export var lateral_grip: float = 14.2
-@export var handbrake_lateral_grip: float = 7.4
+@export var steer_return_speed: float = 10.0
+@export var turn_response: float = 1.88
+@export var high_speed_turn_response: float = 0.86
+@export var yaw_damping: float = 12.0
+@export var handbrake_turn_boost: float = 1.18
+@export var lateral_grip: float = 18.5
+@export var handbrake_lateral_grip: float = 9.2
 @export var reverse_engage_delay: float = 0.25
 @export var max_exit_speed: float = 1.6
 
@@ -74,7 +78,9 @@ var _reverse_hold_timer: float = 0.0
 var _hud_is_reverse: bool = false
 var _hud_handbrake_active: bool = false
 var _steer_angle: float = 0.0
+var _yaw_rate: float = 0.0
 var _wheel_spin: float = 0.0
+var horn_node: StreetHorn = null
 var _orbit_yaw_offset: float = 0.0
 var _orbit_pitch: float = -0.18
 var _chase_world_yaw: float = 0.0
@@ -147,6 +153,10 @@ func _ready() -> void:
 	_cam_ray_query.collision_mask = 1
 	_cam_ray_query.exclude = _ray_excl
 
+	if not ai_controlled:
+		horn_node = StreetHorn.new()
+		add_child(horn_node)
+
 	_apply_body_paint_color()
 	if ai_controlled:
 		set_ai_controlled(true)
@@ -197,20 +207,7 @@ func set_ai_inputs(throttle: float, steer_in: float, handbrake: bool) -> void:
 
 
 func _setup_inputs() -> void:
-	var fallback := {
-		"move_forward": KEY_W,
-		"move_back": KEY_S,
-		"move_left": KEY_A,
-		"move_right": KEY_D,
-		"interact": KEY_E,
-		"handbrake": KEY_SPACE,
-	}
-	for action in fallback:
-		if not InputMap.has_action(action):
-			InputMap.add_action(action)
-			var ev := InputEventKey.new()
-			ev.physical_keycode = fallback[action]
-			InputMap.action_add_event(action, ev)
+	StreetInput.ensure_actions(StreetSettings.horn_joy_button)
 
 
 func _on_door_interacted(by: Node) -> void:
@@ -307,8 +304,11 @@ func _exit_vehicle_at(exit_xform: Transform3D) -> void:
 	_last_toggle_time = now
 	is_occupied = false
 	_steer_angle = 0.0
+	_yaw_rate = 0.0
 	_forward_speed = 0.0
 	velocity = Vector3.ZERO
+	if horn_node:
+		horn_node.set_honk_pressed(false)
 
 	var driver := _driver
 	_driver = null
@@ -409,15 +409,22 @@ func _physics_process(delta: float) -> void:
 	_hud_handbrake_active = false
 
 	var has_driver := is_occupied or ai_controlled
+	if horn_node:
+		var honk_now := is_occupied and not ai_controlled and not paused and Input.is_action_pressed("vehicle_horn")
+		horn_node.set_honk_pressed(honk_now)
+
 	if has_driver and not paused and not race_controls_locked:
-		var throttle: float = _ai_throttle if ai_controlled else (Input.get_action_strength("move_forward") - Input.get_action_strength("move_back"))
-		var steer_in: float = _ai_steer_in if ai_controlled else (Input.get_action_strength("move_left") - Input.get_action_strength("move_right"))
+		var throttle: float = _ai_throttle if ai_controlled else clampf(Input.get_action_strength("move_forward") - Input.get_action_strength("move_back"), -1.0, 1.0)
+		var steer_in: float = _ai_steer_in if ai_controlled else clampf(Input.get_action_strength("move_left") - Input.get_action_strength("move_right"), -1.0, 1.0)
 		var handbrake: bool = _ai_handbrake if ai_controlled else Input.is_action_pressed("handbrake")
 		_hud_handbrake_active = handbrake
 
 		var speed_ratio := clampf(absf(_forward_speed) / maxf(max_forward_speed, 0.01), 0.0, 1.0)
-		var active_steer_rate := lerpf(steer_speed, 3.6, speed_ratio) if absf(steer_in) > 0.05 else steer_return_speed
-		_steer_angle = lerpf(_steer_angle, steer_in * max_steer_rad, clampf(active_steer_rate * delta, 0.0, 1.0))
+		var shaped_steer := signf(steer_in) * pow(absf(steer_in), 1.25) if not ai_controlled else steer_in
+		var speed_steer_cap := lerpf(1.0, 0.42, pow(speed_ratio, 0.85))
+		var target_steer := shaped_steer * max_steer_rad * speed_steer_cap
+		var active_steer_rate := lerpf(steer_speed, 5.2, speed_ratio) if absf(steer_in) > 0.03 else steer_return_speed
+		_steer_angle = lerpf(_steer_angle, target_steer, 1.0 - exp(-active_steer_rate * delta))
 
 		if handbrake:
 			_forward_speed = move_toward(_forward_speed, 0.0, handbrake_rate * delta)
@@ -433,7 +440,7 @@ func _physics_process(delta: float) -> void:
 			else:
 				_hud_is_reverse = false
 				var fwd_ratio := clampf(maxf(_forward_speed, 0.0) / maxf(max_forward_speed, 0.01), 0.0, 1.0)
-				var torque_mult := lerpf(1.22, 0.62, pow(fwd_ratio, 0.85))
+				var torque_mult := lerpf(1.25, 0.65, pow(fwd_ratio, 0.85))
 				_forward_speed = move_toward(_forward_speed, throttle * max_forward_speed, accel_rate * torque_mult * delta)
 		elif throttle < -0.05:
 			if _forward_speed > 0.35:
@@ -455,20 +462,28 @@ func _physics_process(delta: float) -> void:
 			_forward_speed = move_toward(_forward_speed, 0.0, coast_drag * delta)
 			_hud_is_reverse = _forward_speed < -0.15
 
-		if throttle >= -0.05 and absf(_forward_speed) > 8.0 and absf(_steer_angle) > 0.12:
-			_forward_speed = move_toward(_forward_speed, 0.0, (absf(_steer_angle) / maxf(max_steer_rad, 0.01)) * speed_ratio * 1.45 * delta)
+		if throttle >= -0.05 and absf(_forward_speed) > 10.0 and absf(_steer_angle) > 0.14:
+			_forward_speed = move_toward(_forward_speed, 0.0, (absf(_steer_angle) / maxf(max_steer_rad, 0.01)) * speed_ratio * 1.15 * delta)
 
-		if absf(_forward_speed) > 0.20:
-			var speed_factor := clampf(absf(_forward_speed) / 3.2, 0.0, 1.0)
-			var high_speed_damp := lerpf(1.05, 0.44, pow(speed_ratio, 1.05))
-			var hb_mult := handbrake_turn_boost if (handbrake and absf(_forward_speed) > 3.5) else 1.0
+		var target_yaw_rate := 0.0
+		if absf(_forward_speed) > 0.25:
+			var speed_factor := clampf(absf(_forward_speed) / 3.8, 0.0, 1.0)
+			var max_yaw := lerpf(turn_response, high_speed_turn_response, pow(speed_ratio, 0.85))
+			var hb_mult := handbrake_turn_boost if (handbrake and absf(_forward_speed) > 4.0) else 1.0
 			var reverse_sign := 1.0 if _forward_speed >= 0.0 else -1.0
-			rotation.y += (_steer_angle / maxf(max_steer_rad, 0.01)) * turn_response * speed_factor * high_speed_damp * hb_mult * reverse_sign * delta
+			var eff_cap := max_steer_rad * speed_steer_cap
+			var steer_norm := clampf(_steer_angle / maxf(eff_cap, 0.01), -1.0, 1.0)
+			target_yaw_rate = steer_norm * max_yaw * speed_factor * hb_mult * reverse_sign
 		elif _wall_blocked_normal != Vector3.ZERO and absf(steer_in) > 0.1 and absf(throttle) > 0.05:
-			rotation.y += steer_in * 0.95 * (1.0 if throttle >= 0.0 else -1.0) * delta
+			target_yaw_rate = steer_in * 0.75 * (1.0 if throttle >= 0.0 else -1.0)
+
+		var yaw_blend := 1.0 - exp(-(yaw_damping if absf(target_yaw_rate) > 0.01 else yaw_damping * 1.35) * delta)
+		_yaw_rate = lerpf(_yaw_rate, target_yaw_rate, yaw_blend)
+		rotation.y += _yaw_rate * delta
 	else:
 		_reverse_hold_timer = 0.0
-		_steer_angle = lerpf(_steer_angle, 0.0, clampf(steer_return_speed * delta, 0.0, 1.0))
+		_steer_angle = lerpf(_steer_angle, 0.0, 1.0 - exp(-steer_return_speed * delta))
+		_yaw_rate = lerpf(_yaw_rate, 0.0, 1.0 - exp(-yaw_damping * 1.5 * delta))
 		_forward_speed = move_toward(_forward_speed, 0.0, handbrake_rate * 0.65 * delta)
 		if has_driver and race_controls_locked:
 			_forward_speed = 0.0
@@ -476,7 +491,7 @@ func _physics_process(delta: float) -> void:
 			braking_visual = true
 
 	var forward_dir := -transform.basis.z
-	var blended_horiz := Vector3(velocity.x, 0.0, velocity.z).lerp(forward_dir * _forward_speed, clampf(active_grip * delta, 0.0, 1.0))
+	var blended_horiz := Vector3(velocity.x, 0.0, velocity.z).lerp(forward_dir * _forward_speed, 1.0 - exp(-active_grip * delta))
 	if _wall_blocked_normal != Vector3.ZERO and has_driver and not paused and not race_controls_locked:
 		blended_horiz += _wall_blocked_normal * 0.75
 	velocity.x = blended_horiz.x
@@ -601,7 +616,7 @@ func _update_camera(delta: float) -> void:
 	cam_pivot.rotation.y = lerp_angle(cam_pivot.rotation.y, wrapf(_chase_world_yaw - rotation.y + _orbit_yaw_offset, -PI, PI), 1.0 - exp(-12.0 * delta))
 	_update_camera_obstruction(delta)
 	if cam:
-		cam.fov = lerpf(cam.fov, lerpf(64.0, 72.0, clampf(absf(_forward_speed) / max_forward_speed, 0.0, 1.0)), 4.5 * delta)
+		cam.fov = lerpf(cam.fov, lerpf(64.0, 75.0, clampf(absf(_forward_speed) / max_forward_speed, 0.0, 1.0)), 4.5 * delta)
 
 
 func _update_camera_obstruction(delta: float) -> void:

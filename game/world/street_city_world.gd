@@ -48,6 +48,9 @@ func _ready() -> void:
 	if vehicle and vehicle.has_signal("notice_requested"):
 		vehicle.notice_requested.connect(func(msg: String): city_hud.show_notice(msg, 2.8))
 
+	if not Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
+		Input.joy_connection_changed.connect(_on_joy_connection_changed)
+
 	if pause_menu:
 		pause_menu.warp_requested.connect(_on_warp_requested)
 		pause_menu.restart_race_requested.connect(_on_restart_race_requested)
@@ -102,6 +105,17 @@ func _unhandled_input(event: InputEvent) -> void:
 func _update_lighting_hud() -> void:
 	if city_hud and lighting:
 		city_hud.set_lighting_label(String(lighting.current_preset_name))
+
+
+func _on_joy_connection_changed(device: int, connected: bool) -> void:
+	if city_hud:
+		if connected:
+			var pad_name := Input.get_joy_name(device)
+			if pad_name.is_empty():
+				pad_name = "Gamepad %d" % device
+			city_hud.show_notice("CONTROLLER CONNECTED // %s" % pad_name, 3.0)
+		else:
+			city_hud.show_notice("CONTROLLER DISCONNECTED // Keyboard Active", 3.0)
 
 
 func _process(_delta: float) -> void:

@@ -3,6 +3,7 @@ class_name StreetPauseMenu
 extends CanvasLayer
 
 const StreetSettings := preload("res://game/core/street_settings.gd")
+const StreetInput := preload("res://game/core/street_input.gd")
 const StreetCityLayout := preload("res://game/world/street_city_layout.gd")
 
 signal warp_requested(district_id: String)
@@ -25,6 +26,7 @@ var _suspended_layers: Array[CanvasLayer] = []
 @onready var vol_slider: HSlider = $Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/VolRow/VolSlider
 @onready var vol_val: Label = $Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/VolRow/VolVal
 @onready var vsync_option: OptionButton = $Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/VsyncRow/VsyncSelect
+@onready var horn_option: OptionButton = $Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/HornRow/HornSelect
 @onready var menu_btn: Button = $Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/MenuBtn
 @onready var quit_btn: Button = $Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/QuitBtn
 
@@ -53,6 +55,11 @@ func _ready() -> void:
 	vsync_option.add_item("Off")
 	vsync_option.add_item("On")
 	vsync_option.item_selected.connect(_on_vsync_changed)
+	if horn_option:
+		horn_option.clear()
+		for opt in StreetInput.HORN_BUTTON_OPTIONS:
+			horn_option.add_item(String(opt["label"]))
+		horn_option.item_selected.connect(_on_horn_changed)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -123,6 +130,13 @@ func _sync_controls() -> void:
 	vol_slider.set_value_no_signal(StreetSettings.master_volume_db)
 	vol_val.text = "%.0f dB" % StreetSettings.master_volume_db
 	vsync_option.selected = 1 if StreetSettings.vsync_enabled else 0
+	if horn_option:
+		var horn_idx := 0
+		for i in range(StreetInput.HORN_BUTTON_OPTIONS.size()):
+			if int(StreetInput.HORN_BUTTON_OPTIONS[i]["button"]) == StreetSettings.horn_joy_button:
+				horn_idx = i
+				break
+		horn_option.selected = horn_idx
 
 
 func _on_sens_changed(val: float) -> void:
@@ -139,6 +153,13 @@ func _on_vol_changed(val: float) -> void:
 
 func _on_vsync_changed(idx: int) -> void:
 	StreetSettings.vsync_enabled = (idx == 1)
+	StreetSettings.save_settings()
+
+
+func _on_horn_changed(idx: int) -> void:
+	var cidx := clampi(idx, 0, StreetInput.HORN_BUTTON_OPTIONS.size() - 1)
+	StreetSettings.horn_joy_button = int(StreetInput.HORN_BUTTON_OPTIONS[cidx]["button"])
+	StreetInput.set_horn_joy_button(StreetSettings.horn_joy_button)
 	StreetSettings.save_settings()
 
 

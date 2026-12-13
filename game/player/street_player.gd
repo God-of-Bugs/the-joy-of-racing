@@ -5,6 +5,7 @@ class_name StreetPlayer
 extends CharacterBody3D
 
 const StreetSettings := preload("res://game/core/street_settings.gd")
+const StreetInput := preload("res://game/core/street_input.gd")
 
 @export var walk_speed := 2.7
 @export var sprint_speed := 5.5
@@ -125,31 +126,7 @@ func _make_ray_query() -> PhysicsRayQueryParameters3D:
 
 
 func _setup_inputs() -> void:
-	var keys := {
-		"move_forward": KEY_W,
-		"move_back": KEY_S,
-		"move_left": KEY_A,
-		"move_right": KEY_D,
-		"sprint": KEY_SHIFT,
-		"handbrake": KEY_SPACE,
-		"interact": KEY_E,
-		"crouch": KEY_CTRL,
-	}
-	for action in keys:
-		if not InputMap.has_action(action):
-			InputMap.add_action(action)
-			var ev := InputEventKey.new()
-			ev.physical_keycode = keys[action]
-			InputMap.action_add_event(action, ev)
-	if InputMap.has_action("crouch"):
-		var has_c := false
-		for ev in InputMap.action_get_events("crouch"):
-			if ev is InputEventKey and ev.physical_keycode == KEY_C:
-				has_c = true
-		if not has_c:
-			var ev_c := InputEventKey.new()
-			ev_c.physical_keycode = KEY_C
-			InputMap.action_add_event("crouch", ev_c)
+	StreetInput.ensure_actions(StreetSettings.horn_joy_button)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -278,6 +255,12 @@ func _physics_process(delta: float) -> void:
 		set_crouching(false)
 
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if absf(input_dir.y) < 0.05 and not Input.get_connected_joypads().is_empty():
+		var stick_y := Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)
+		if absf(stick_y) > StreetInput.STICK_DEADZONE:
+			input_dir.y = clampf(stick_y, -1.0, 1.0)
+			if input_dir.length() > 1.0:
+				input_dir = input_dir.normalized()
 	var dir := (Basis(Vector3.UP, pivot.global_rotation.y) * Vector3(input_dir.x, 0, input_dir.y)).normalized()
 	var target_speed := crouch_speed if is_crouching else (sprint_speed if Input.is_action_pressed("sprint") else walk_speed)
 

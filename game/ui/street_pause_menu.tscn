@@ -141,6 +141,18 @@ text = "VSync"
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="HornRow" type="HBoxContainer" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/HornRow"]
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 2
+text = "Gamepad Horn"
+
+[node name="HornSelect" type="OptionButton" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/HornRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
 [node name="Sep2" type="HSeparator" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox"]
 layout_mode = 2
 

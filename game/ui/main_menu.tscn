@@ -334,13 +334,27 @@ layout_mode = 2
 size_flags_horizontal = 3
 tooltip_text = "Enable or disable vertical sync (Off recommended for Intel UHD)"
 
+[node name="HornButtonRow" type="HBoxContainer" parent="OverlayCenter/SettingsPanel/Margin/VBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="OverlayCenter/SettingsPanel/Margin/VBox/HornButtonRow"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+text = "Gamepad Horn"
+
+[node name="HornButtonSelect" type="OptionButton" parent="OverlayCenter/SettingsPanel/Margin/VBox/HornButtonRow"]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Configurable controller button for car horn"
+
 [node name="CloseBtn" type="Button" parent="OverlayCenter/SettingsPanel/Margin/VBox"]
 layout_mode = 2
 text = "BACK [ESC]"
 
 [node name="ControlsPanel" type="PanelContainer" parent="OverlayCenter"]
 visible = false
-custom_minimum_size = Vector2(520, 0)
+custom_minimum_size = Vector2(600, 0)
 layout_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_card")
 
@@ -358,7 +372,7 @@ theme_override_constants/separation = 12
 [node name="Title" type="Label" parent="OverlayCenter/ControlsPanel/Margin/VBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
-text = "CONTROLS // STREET ROAM & DRIVING"
+text = "CONTROLS // KEYBOARD & GAMEPAD"
 
 [node name="Body" type="Label" parent="OverlayCenter/ControlsPanel/Margin/VBox"]
 layout_mode = 2

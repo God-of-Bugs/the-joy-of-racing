@@ -14,10 +14,10 @@ const DIFFICULTY_PRESETS := {
 		"avoid_gain": 1.0,
 	},
 	Difficulty.MEDIUM: {
-		"speed_scale": 0.90,
-		"corner_scale": 0.94,
-		"steer_gain": 2.45,
-		"avoid_gain": 1.25,
+		"speed_scale": 0.96,
+		"corner_scale": 1.00,
+		"steer_gain": 2.65,
+		"avoid_gain": 1.30,
 	},
 	Difficulty.HARD: {
 		"speed_scale": 0.98,
@@ -27,8 +27,8 @@ const DIFFICULTY_PRESETS := {
 	},
 }
 
-const WAYPOINT_ADVANCE_DIST := 9.0
-const MAX_AVOID_OFFSET := 2.1
+const WAYPOINT_ADVANCE_DIST := 9.5
+const MAX_AVOID_OFFSET := 2.2
 const STUCK_SPEED_THRESHOLD := 1.15
 const STUCK_TRIGGER_SEC := 1.35
 const REVERSE_RECOVERY_SEC := 0.85
@@ -141,7 +141,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	# 2. Pure-pursuit lookahead target + obstacle avoidance offset
-	var lookahead_dist := lerpf(9.5, 16.0, clampf(abs_speed / maxf(vehicle.max_forward_speed, 1.0), 0.0, 1.0))
+	var lookahead_dist := lerpf(10.0, 17.5, clampf(abs_speed / maxf(vehicle.max_forward_speed, 1.0), 0.0, 1.0))
 	var look_data := _sample_lookahead_point(wps, lookahead_dist)
 	var target_pos: Vector3 = look_data["pos"]
 	var tangent: Vector3 = look_data["tangent"]
@@ -166,15 +166,15 @@ func _physics_process(delta: float) -> void:
 	var handbrake := false
 
 	var speed_err := target_speed - forward_speed
-	if speed_err > 1.2:
-		throttle = clampf(speed_err * 0.38, 0.35, 1.0)
-	elif speed_err > -0.8:
-		throttle = clampf(0.32 + speed_err * 0.25, 0.0, 0.65)
-	elif speed_err < -3.8:
-		throttle = -0.75
-		handbrake = absf(yaw_err) > 0.72 and forward_speed > 11.0
+	if speed_err > 1.0:
+		throttle = clampf(speed_err * 0.55, 0.50, 1.0)
+	elif speed_err > -0.7:
+		throttle = clampf(0.45 + speed_err * 0.30, 0.05, 0.85)
+	elif speed_err < -3.2:
+		throttle = -0.82
+		handbrake = absf(yaw_err) > 0.78 and forward_speed > 13.0
 	else:
-		throttle = -0.35
+		throttle = -0.30
 
 	vehicle.set_ai_inputs(throttle, steer_cmd, handbrake)
 
@@ -238,9 +238,9 @@ func _compute_target_speed(wps: Array[Dictionary], abs_yaw_err: float, preset: D
 	var speed_scale := float(preset["speed_scale"])
 	var desired := minf(base_speed * speed_scale, look_cap * corner_scale)
 
-	# Slow further if car currently has large heading error
-	if abs_yaw_err > 0.35:
-		desired = minf(desired, lerpf(16.0, 8.2, clampf((abs_yaw_err - 0.35) / 0.85, 0.0, 1.0)))
+	# Slow further only for genuinely sharp heading mismatches (avoid unnecessary braking on sweepers)
+	if abs_yaw_err > 0.42:
+		desired = minf(desired, lerpf(18.5, 10.5, clampf((abs_yaw_err - 0.42) / 0.85, 0.0, 1.0)))
 
 	return minf(desired, obs_cap)
 

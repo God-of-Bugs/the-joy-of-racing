@@ -2,6 +2,7 @@
 extends Control
 
 const StreetSettings := preload("res://game/core/street_settings.gd")
+const StreetInput := preload("res://game/core/street_input.gd")
 const StreetCityLayout := preload("res://game/world/street_city_layout.gd")
 
 signal enter_city_requested(spawn_district: String)
@@ -28,9 +29,11 @@ var _selected_district: String = "hub"
 @onready var lighting_option: OptionButton = $OverlayCenter/SettingsPanel/Margin/VBox/LightRow/LightSelect
 @onready var fullscreen_check: CheckButton = $OverlayCenter/SettingsPanel/Margin/VBox/FullscreenCheck
 @onready var vsync_option: OptionButton = $OverlayCenter/SettingsPanel/Margin/VBox/VsyncRow/VsyncSelect
+@onready var horn_button_option: OptionButton = $OverlayCenter/SettingsPanel/Margin/VBox/HornButtonRow/HornButtonSelect
 @onready var settings_close_btn: Button = $OverlayCenter/SettingsPanel/Margin/VBox/CloseBtn
 
 @onready var controls_panel: PanelContainer = $OverlayCenter/ControlsPanel
+@onready var controls_body: Label = $OverlayCenter/ControlsPanel/Margin/VBox/Body
 @onready var controls_close_btn: Button = $OverlayCenter/ControlsPanel/Margin/VBox/CloseBtn
 @onready var overlay_center: CenterContainer = $OverlayCenter
 
@@ -69,13 +72,19 @@ func _ready() -> void:
 	vsync_option.add_item("Off")
 	vsync_option.add_item("On")
 
+	horn_button_option.clear()
+	for opt in StreetInput.HORN_BUTTON_OPTIONS:
+		horn_button_option.add_item(String(opt["label"]))
+
 	volume_slider.value_changed.connect(_on_volume_changed)
 	sens_slider.value_changed.connect(_on_sens_changed)
 	lighting_option.item_selected.connect(_on_lighting_changed)
 	fullscreen_check.toggled.connect(_on_fullscreen_toggled)
 	vsync_option.item_selected.connect(_on_vsync_changed)
+	horn_button_option.item_selected.connect(_on_horn_button_changed)
 
 	_sync_settings_widgets()
+	_refresh_controls_body()
 	_on_district_selected(0)
 	_queue_focus_safe(play_btn)
 
@@ -103,6 +112,12 @@ func _sync_settings_widgets() -> void:
 	lighting_option.selected = clampi(StreetSettings.lighting_preset, 0, 2)
 	fullscreen_check.set_pressed_no_signal(StreetSettings.fullscreen_enabled)
 	vsync_option.selected = 1 if StreetSettings.vsync_enabled else 0
+	var horn_idx := 0
+	for i in range(StreetInput.HORN_BUTTON_OPTIONS.size()):
+		if int(StreetInput.HORN_BUTTON_OPTIONS[i]["button"]) == StreetSettings.horn_joy_button:
+			horn_idx = i
+			break
+	horn_button_option.selected = horn_idx
 
 
 func _on_volume_changed(val: float) -> void:
@@ -132,6 +147,33 @@ func _on_vsync_changed(idx: int) -> void:
 	StreetSettings.save_settings()
 
 
+func _on_horn_button_changed(idx: int) -> void:
+	var cidx := clampi(idx, 0, StreetInput.HORN_BUTTON_OPTIONS.size() - 1)
+	StreetSettings.horn_joy_button = int(StreetInput.HORN_BUTTON_OPTIONS[cidx]["button"])
+	StreetInput.set_horn_joy_button(StreetSettings.horn_joy_button)
+	StreetSettings.save_settings()
+	_refresh_controls_body()
+
+
+func _refresh_controls_body() -> void:
+	if not controls_body:
+		return
+	var horn_gp := StreetInput.get_horn_button_label(StreetSettings.horn_joy_button)
+	controls_body.text = (
+		"KEYBOARD\n"
+		+ "  W / A / S / D  —  Move On Foot / Accelerate & Steer Car\n"
+		+ "  H  —  Car Horn (hold to honk)\n"
+		+ "  Space  —  Handbrake / Drift Slip    |    Shift / Ctrl  —  Sprint / Crouch\n"
+		+ "  E  —  Enter / Exit Car & District Beacons    |    Tab / L / Esc  —  Target / Time / Pause\n\n"
+		+ "GAMEPAD / BLUETOOTH CONTROLLER (USB & Android)\n"
+		+ "  Left Stick X  —  Steer Car (Left Stick moves on foot)\n"
+		+ "  Right Trigger (RT / R2)  —  Accelerate    |    Left Trigger (LT / L2)  —  Brake / Reverse\n"
+		+ "  A / Cross  —  Handbrake    |    B / Circle  —  Enter / Exit Car & Interact\n"
+		+ ("  %s  —  Car Horn (configurable in Settings)\n" % horn_gp)
+		+ "  Start / Menu  —  Pause"
+	)
+
+
 static func _apply_deferred_focus(ctrl: Control) -> void:
 	if is_instance_valid(ctrl) and ctrl.is_inside_tree() and ctrl.is_visible_in_tree():
 		ctrl.grab_focus()
@@ -150,6 +192,7 @@ func _open_settings() -> void:
 
 
 func _open_controls() -> void:
+	_refresh_controls_body()
 	overlay_center.visible = true
 	settings_panel.visible = false
 	controls_panel.visible = true

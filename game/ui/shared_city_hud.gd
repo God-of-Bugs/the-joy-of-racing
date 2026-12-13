@@ -58,7 +58,7 @@ func _cardinal_for_delta(d: Vector3) -> String:
 func set_lighting_label(preset_name: String) -> void:
 	if lighting_lbl:
 		var short_name := preset_name.split(" ")[0]
-		lighting_lbl.text = "[WASD] Move/Drive  [E] Car/Beacon  [Tab] Target  [L] %s  [Esc] Pause" % short_name
+		lighting_lbl.text = "[WASD] Move/Drive  [H] Horn  [E] Car/Beacon  [Tab] Target  [L] %s  [Esc] Pause" % short_name
 
 
 func show_notice(msg: String, duration: float = 3.5) -> void:

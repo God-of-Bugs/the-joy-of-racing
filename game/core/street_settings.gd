@@ -3,6 +3,8 @@
 class_name StreetSettings
 extends RefCounted
 
+const StreetInput := preload("res://game/core/street_input.gd")
+
 const SETTINGS_PATH := "user://street_settings.cfg"
 
 const DEFAULT_MASTER_VOLUME_DB := 0.0
@@ -16,12 +18,14 @@ const MAX_MOUSE_SENS_SCALE := 2.0
 const DEFAULT_FULLSCREEN := false
 const DEFAULT_VSYNC_ENABLED := false
 const DEFAULT_LIGHTING_PRESET := 2 # StreetLightingController.Preset.NIGHT
+const DEFAULT_HORN_JOY_BUTTON := JOY_BUTTON_Y
 
 static var master_volume_db: float = DEFAULT_MASTER_VOLUME_DB
 static var mouse_sens_scale: float = DEFAULT_MOUSE_SENS_SCALE
 static var fullscreen_enabled: bool = DEFAULT_FULLSCREEN
 static var vsync_enabled: bool = DEFAULT_VSYNC_ENABLED
 static var lighting_preset: int = DEFAULT_LIGHTING_PRESET
+static var horn_joy_button: int = DEFAULT_HORN_JOY_BUTTON
 static var _loaded: bool = false
 
 
@@ -55,6 +59,7 @@ static func load_from_path(path: String, force_io: bool = false) -> void:
 		fullscreen_enabled = bool(cfg.get_value("display", "fullscreen", DEFAULT_FULLSCREEN))
 		vsync_enabled = bool(cfg.get_value("display", "vsync", DEFAULT_VSYNC_ENABLED))
 		lighting_preset = clampi(int(cfg.get_value("world", "lighting_preset", DEFAULT_LIGHTING_PRESET)), 0, 2)
+		horn_joy_button = int(cfg.get_value("controls", "horn_joy_button", DEFAULT_HORN_JOY_BUTTON))
 	_loaded = true
 	apply_runtime_settings()
 
@@ -70,6 +75,7 @@ static func save_to_path(path: String, force_io: bool = false) -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("audio", "master_volume_db", master_volume_db)
 	cfg.set_value("controls", "mouse_sens_scale", mouse_sens_scale)
+	cfg.set_value("controls", "horn_joy_button", horn_joy_button)
 	cfg.set_value("display", "fullscreen", fullscreen_enabled)
 	cfg.set_value("display", "vsync", vsync_enabled)
 	cfg.set_value("world", "lighting_preset", lighting_preset)
@@ -77,6 +83,7 @@ static func save_to_path(path: String, force_io: bool = false) -> void:
 
 
 static func apply_runtime_settings() -> void:
+	StreetInput.ensure_actions(horn_joy_button)
 	var master_idx := AudioServer.get_bus_index("Master")
 	if master_idx >= 0:
 		AudioServer.set_bus_volume_db(master_idx, clampf(master_volume_db, MIN_VOLUME_DB, MAX_VOLUME_DB))

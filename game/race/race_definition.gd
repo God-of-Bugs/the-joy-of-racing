@@ -35,9 +35,9 @@ func get_grid_slot(slot_idx: int) -> Transform3D:
 static func create_downtown_circuit() -> RaceDefinition:
 	var def := RaceDefinition.new()
 	def.race_id = "nayagarh_downtown_circuit"
-	def.race_name = "Vikas Marg Grand Loop"
-	def.subtitle = "2-Lap Nayagarh Downtown Street Circuit"
-	def.total_laps = 2
+	def.race_name = "Nayagarh Grand Circuit"
+	def.subtitle = "3-Lap Formula-Style Street Circuit"
+	def.total_laps = 3
 	def.countdown_seconds = 3
 
 	# Staggered 2-car grid inside the 7.9m Vikas Marg West carriageway (x in [-8.5, -0.6]), facing South (+Z, yaw = PI)
@@ -48,79 +48,106 @@ static func create_downtown_circuit() -> RaceDefinition:
 
 	def.start_gate_pos = Vector3(-4.5, 0.0, 24.0)
 	def.start_gate_yaw = 0.0
-	def.start_gate_size = Vector3(8.2, 4.5, 4.2)
-	def.off_route_warning_distance = 42.0
+	def.start_gate_size = Vector3(8.5, 4.5, 4.2)
+	def.off_route_warning_distance = 44.0
 
 	def.checkpoints = [
 		{
 			"pos": Vector3(-4.5, 0.0, 64.0),
 			"yaw": 0.0,
 			"size": Vector3(8.5, 4.5, 4.5),
-			"label": "South Intersection",
+			"label": "Vikas South Straight",
 		},
 		{
-			"pos": Vector3(28.0, 0.0, 128.0),
+			"pos": Vector3(-34.0, 0.0, 128.0),
 			"yaw": PI * 0.5,
 			"size": Vector3(11.5, 4.5, 4.5),
-			"label": "South Gateway East",
+			"label": "South Gateway West",
 		},
 		{
-			"pos": Vector3(64.0, 0.0, 64.0),
+			"pos": Vector3(-65.0, 0.0, 64.0),
 			"yaw": 0.0,
 			"size": Vector3(10.0, 4.5, 4.5),
-			"label": "East Corridor South",
+			"label": "West Corridor South",
 		},
 		{
-			"pos": Vector3(64.0, 0.0, -64.0),
+			"pos": Vector3(-65.0, 0.0, -64.0),
 			"yaw": 0.0,
 			"size": Vector3(10.0, 4.5, 4.5),
-			"label": "East Corridor North",
+			"label": "West Corridor North",
 		},
 		{
-			"pos": Vector3(28.0, 0.0, -128.0),
+			"pos": Vector3(0.0, 0.0, -128.0),
 			"yaw": PI * 0.5,
 			"size": Vector3(11.5, 4.5, 4.5),
-			"label": "North Hub Plaza",
+			"label": "North Hub Boulevard",
 		},
 		{
-			"pos": Vector3(-4.5, 0.0, -64.0),
+			"pos": Vector3(64.5, 0.0, -92.0),
+			"yaw": 0.0,
+			"size": Vector3(10.0, 4.5, 4.5),
+			"label": "East Chicane Entry",
+		},
+		{
+			"pos": Vector3(28.0, 0.0, -64.0),
+			"yaw": PI * 0.5,
+			"size": Vector3(11.5, 4.5, 4.5),
+			"label": "North Cross Chicane",
+		},
+		{
+			"pos": Vector3(-4.5, 0.0, -24.0),
 			"yaw": 0.0,
 			"size": Vector3(8.5, 4.5, 4.5),
-			"label": "North Intersection",
+			"label": "Vikas Final Sprint",
 		},
 	]
 
-	# Closed-loop road centerline & smoothed corner-apex waypoints (all on paved asphalt)
+	# Closed-loop Formula-style street circuit (~771m/lap) with smooth wide apex arcs
 	def.ai_waypoints = [
-		{"pos": Vector3(-4.5, 0.0, 24.0), "speed": 20.0},
-		{"pos": Vector3(-4.5, 0.0, 64.0), "speed": 20.0},
-		{"pos": Vector3(-4.5, 0.0, 102.0), "speed": 12.0},
-		# Corner 1: Vikas Marg South -> South Gateway East (median ends at z = 116.5)
-		{"pos": Vector3(-3.5, 0.0, 118.0), "speed": 9.2},
-		{"pos": Vector3(0.5, 0.0, 125.5), "speed": 9.2},
-		{"pos": Vector3(9.5, 0.0, 128.0), "speed": 14.5},
-		{"pos": Vector3(28.0, 0.0, 128.0), "speed": 18.0},
-		{"pos": Vector3(48.0, 0.0, 128.0), "speed": 12.0},
-		# Corner 2: South Gateway East -> East Avenue North (x = 64.5 avoids west-gutter props)
-		{"pos": Vector3(57.5, 0.0, 127.0), "speed": 9.2},
-		{"pos": Vector3(63.2, 0.0, 122.0), "speed": 9.2},
-		{"pos": Vector3(64.5, 0.0, 112.0), "speed": 16.0},
-		{"pos": Vector3(64.5, 0.0, 64.0), "speed": 20.5},
-		{"pos": Vector3(64.5, 0.0, 0.0), "speed": 20.5},
-		{"pos": Vector3(64.5, 0.0, -64.0), "speed": 20.5},
-		{"pos": Vector3(64.5, 0.0, -104.0), "speed": 12.0},
-		# Corner 3: East Avenue North -> North Hub West
-		{"pos": Vector3(63.5, 0.0, -120.0), "speed": 9.2},
-		{"pos": Vector3(58.5, 0.0, -126.8), "speed": 9.2},
-		{"pos": Vector3(48.0, 0.0, -128.0), "speed": 15.5},
-		{"pos": Vector3(28.0, 0.0, -128.0), "speed": 18.0},
-		{"pos": Vector3(9.0, 0.0, -128.0), "speed": 12.0},
-		# Corner 4: North Hub West -> Vikas Marg South (median starts at z = -116.5)
-		{"pos": Vector3(0.0, 0.0, -126.5), "speed": 9.2},
-		{"pos": Vector3(-4.2, 0.0, -119.0), "speed": 9.2},
-		{"pos": Vector3(-4.5, 0.0, -106.0), "speed": 16.5},
-		{"pos": Vector3(-4.5, 0.0, -64.0), "speed": 20.5},
-		{"pos": Vector3(-4.5, 0.0, -18.0), "speed": 20.5},
-		{"pos": Vector3(-4.5, 0.0, 8.0), "speed": 20.5},
+		{"pos": Vector3(-4.5, 0.0, 24.0), "speed": 26.5},
+		{"pos": Vector3(-4.5, 0.0, 64.0), "speed": 26.5},
+		{"pos": Vector3(-4.5, 0.0, 98.0), "speed": 21.0},
+		{"pos": Vector3(-4.5, 0.0, 114.0), "speed": 15.0},
+		# Turn 1 Right: Vikas Marg South -> South Gateway West (road corridor z in [122, 134])
+		{"pos": Vector3(-5.0, 0.0, 123.5), "speed": 12.8},
+		{"pos": Vector3(-10.5, 0.0, 127.5), "speed": 12.8},
+		{"pos": Vector3(-20.0, 0.0, 128.0), "speed": 20.5},
+		{"pos": Vector3(-34.0, 0.0, 128.0), "speed": 25.0},
+		{"pos": Vector3(-50.0, 0.0, 128.0), "speed": 18.0},
+		# Turn 2 Right: South Gateway West -> West Ave North (x = -65.0)
+		{"pos": Vector3(-58.5, 0.0, 127.0), "speed": 13.5},
+		{"pos": Vector3(-64.0, 0.0, 122.0), "speed": 13.5},
+		{"pos": Vector3(-65.0, 0.0, 111.0), "speed": 21.0},
+		{"pos": Vector3(-65.0, 0.0, 64.0), "speed": 26.5},
+		{"pos": Vector3(-65.0, 0.0, 0.0), "speed": 26.5},
+		{"pos": Vector3(-65.0, 0.0, -64.0), "speed": 26.5},
+		{"pos": Vector3(-65.0, 0.0, -102.0), "speed": 21.0},
+		# Turn 3 Right: West Ave North -> North Hub East
+		{"pos": Vector3(-64.2, 0.0, -117.5), "speed": 13.5},
+		{"pos": Vector3(-59.5, 0.0, -125.5), "speed": 13.5},
+		{"pos": Vector3(-48.0, 0.0, -128.0), "speed": 21.0},
+		{"pos": Vector3(-24.0, 0.0, -128.0), "speed": 26.5},
+		{"pos": Vector3(0.0, 0.0, -128.0), "speed": 26.5},
+		{"pos": Vector3(28.0, 0.0, -128.0), "speed": 26.5},
+		{"pos": Vector3(48.0, 0.0, -128.0), "speed": 19.0},
+		# Turn 4 Right: North Hub East -> East Ave South
+		{"pos": Vector3(58.0, 0.0, -126.8), "speed": 13.5},
+		{"pos": Vector3(63.5, 0.0, -121.0), "speed": 13.5},
+		{"pos": Vector3(64.5, 0.0, -110.0), "speed": 19.5},
+		{"pos": Vector3(64.5, 0.0, -92.0), "speed": 19.5},
+		{"pos": Vector3(64.5, 0.0, -77.0), "speed": 15.0},
+		# Turn 5 Right: East Ave -> North Cross Chicane West
+		{"pos": Vector3(63.0, 0.0, -69.5), "speed": 12.5},
+		{"pos": Vector3(57.5, 0.0, -64.5), "speed": 12.5},
+		{"pos": Vector3(46.0, 0.0, -64.0), "speed": 21.0},
+		{"pos": Vector3(28.0, 0.0, -64.0), "speed": 23.0},
+		{"pos": Vector3(10.0, 0.0, -64.0), "speed": 16.5},
+		# Turn 6 Left (S-bend): North Cross Chicane -> Vikas Marg South (median gap z in [-75.5, -52.5])
+		{"pos": Vector3(-0.5, 0.0, -63.0), "speed": 12.8},
+		{"pos": Vector3(-4.2, 0.0, -56.0), "speed": 13.5},
+		{"pos": Vector3(-4.5, 0.0, -42.0), "speed": 21.5},
+		{"pos": Vector3(-4.5, 0.0, -24.0), "speed": 26.5},
+		{"pos": Vector3(-4.5, 0.0, 0.0), "speed": 26.5},
 	]
+
 	return def

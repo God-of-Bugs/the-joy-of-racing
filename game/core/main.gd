@@ -6,6 +6,7 @@ extends Node
 enum AppState { MAIN_MENU, STREET_CITY }
 
 const StreetSettings := preload("res://game/core/street_settings.gd")
+const StreetInput := preload("res://game/core/street_input.gd")
 const MAIN_MENU_SCENE := preload("res://game/ui/main_menu.tscn")
 const STREET_CITY_SCENE_PATH := "res://game/world/street_city.tscn"
 
@@ -24,25 +25,7 @@ func _ready() -> void:
 
 
 func _ensure_base_inputs() -> void:
-	var actions := {
-		"move_forward": KEY_W,
-		"move_back": KEY_S,
-		"move_left": KEY_A,
-		"move_right": KEY_D,
-		"sprint": KEY_SHIFT,
-		"handbrake": KEY_SPACE,
-		"interact": KEY_E,
-		"crouch": KEY_CTRL,
-		"toggle_map": KEY_M,
-		"cycle_lighting": KEY_L,
-		"cycle_beacon": KEY_TAB,
-	}
-	for act in actions:
-		if not InputMap.has_action(act):
-			InputMap.add_action(act)
-			var ev := InputEventKey.new()
-			ev.physical_keycode = actions[act]
-			InputMap.action_add_event(act, ev)
+	StreetInput.ensure_actions(StreetSettings.horn_joy_button)
 
 
 func _clear_active_child() -> void:
