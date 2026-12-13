@@ -1,7 +1,7 @@
 ## Lighting controller extension for Nayagarh Downtown.
-## Preserves StreetLightingController preset logic while registering Downtown bilingual signage & windows.
+## Extends Racing-owned StreetLightingBase while registering Downtown bilingual signage & windows.
 class_name NayagarhLightingController
-extends "res://scene/nexus_street/scripts/street_lighting_controller.gd"
+extends "res://game/world/street_lighting_controller.gd"
 
 const MatLib := preload("res://game/world/downtown/builders/downtown_material_library.gd")
 

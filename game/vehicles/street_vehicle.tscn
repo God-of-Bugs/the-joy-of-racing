@@ -1,8 +1,8 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://game/vehicles/street_vehicle.gd" id="1_sv"]
-[ext_resource type="Script" path="res://scripts/interactable.gd" id="2_interactable"]
-[ext_resource type="PackedScene" path="res://scene/ui/vehicle_hud.tscn" id="3_veh_hud"]
+[ext_resource type="Script" path="res://game/core/street_interactable.gd" id="2_interactable"]
+[ext_resource type="PackedScene" path="res://game/ui/vehicle_hud.tscn" id="3_veh_hud"]
 
 [sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_lower_body"]
 points = PackedVector3Array(-0.62, -0.3, -2.22, 0.62, -0.3, -2.22, 0.91, -0.3, -1.86, 0.91, -0.3, 1.86, 0.62, -0.3, 2.22, -0.62, -0.3, 2.22, -0.91, -0.3, 1.86, -0.91, -0.3, -1.86, -0.62, 0.3, -2.22, 0.62, 0.3, -2.22, 0.91, 0.3, -1.86, 0.91, 0.3, 1.86, 0.62, 0.3, 2.22, -0.62, 0.3, 2.22, -0.91, 0.3, 1.86, -0.91, 0.3, -1.86)
@@ -272,7 +272,6 @@ collision_layer = 2
 collision_mask = 0
 script = ExtResource("2_interactable")
 prompt_text = "Enter Vehicle"
-show_narrative_feedback = false
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="DoorInteractable_Left"]
 shape = SubResource("SphereShape3D_door_interact")
@@ -283,7 +282,6 @@ collision_layer = 2
 collision_mask = 0
 script = ExtResource("2_interactable")
 prompt_text = "Enter Vehicle"
-show_narrative_feedback = false
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="DoorInteractable_Right"]
 shape = SubResource("SphereShape3D_door_interact")

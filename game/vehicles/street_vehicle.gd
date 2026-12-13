@@ -50,8 +50,8 @@ const CAMERA_SPHERE_RADIUS := 0.22
 @onready var head_light_r_mesh: MeshInstance3D = get_node_or_null("ChassisVisual/Headlight_R") as MeshInstance3D
 @onready var head_light_spot: SpotLight3D = get_node_or_null("ChassisVisual/HeadLightBeam") as SpotLight3D
 @onready var head_light_spot_r: SpotLight3D = get_node_or_null("ChassisVisual/HeadLightBeam_R") as SpotLight3D
-@onready var door_left: Interactable = $DoorInteractable_Left
-@onready var door_right: Interactable = $DoorInteractable_Right
+@onready var door_left: StreetInteractable = $DoorInteractable_Left
+@onready var door_right: StreetInteractable = $DoorInteractable_Right
 @onready var cam_pivot: Node3D = $VehicleCameraPivot
 @onready var cam_spring: SpringArm3D = $VehicleCameraPivot/SpringArm3D
 @onready var cam: Camera3D = $VehicleCameraPivot/SpringArm3D/Camera3D
@@ -114,7 +114,6 @@ func _ready() -> void:
 	for door in [door_left, door_right]:
 		if door:
 			door.prompt_text = "Enter Vehicle"
-			door.show_narrative_feedback = false
 			if not door.interacted.is_connected(_on_door_interacted):
 				door.interacted.connect(_on_door_interacted)
 

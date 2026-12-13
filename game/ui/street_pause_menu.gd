@@ -1,8 +1,9 @@
-## Stage 1 Street Pause Menu — Clean session pause, fast district travel, settings, and exit to Main Menu.
+## THE JOY OF RACING Pause Menu — Session pause, fast district travel, settings, and Main Menu return.
 class_name StreetPauseMenu
 extends CanvasLayer
 
 const StreetSettings := preload("res://game/core/street_settings.gd")
+const StreetCityLayout := preload("res://game/world/street_city_layout.gd")
 
 signal warp_requested(district_id: String)
 signal return_to_menu_requested
@@ -20,6 +21,7 @@ var _suspended_layers: Array[CanvasLayer] = []
 @onready var sens_val: Label = $Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/SensRow/SensVal
 @onready var vol_slider: HSlider = $Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/VolRow/VolSlider
 @onready var vol_val: Label = $Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/VolRow/VolVal
+@onready var vsync_option: OptionButton = $Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/VsyncRow/VsyncSelect
 @onready var menu_btn: Button = $Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/MenuBtn
 @onready var quit_btn: Button = $Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/QuitBtn
 
@@ -32,11 +34,9 @@ func _ready() -> void:
 	visible = false
 
 	warp_option.clear()
-	warp_option.add_item("Central Hub Plaza")
-	warp_option.add_item("Downtown Race Grid")
-	warp_option.add_item("Commercial Garage")
-	warp_option.add_item("Industrial Drift Zone")
-	warp_option.add_item("Underground Arena Entrance")
+	for d_key in WARP_KEYS:
+		var d_info: Dictionary = StreetCityLayout.DISTRICTS.get(d_key, {})
+		warp_option.add_item(String(d_info.get("name", d_key)))
 
 	resume_btn.pressed.connect(close_pause)
 	warp_btn.pressed.connect(_on_warp_pressed)
@@ -44,6 +44,10 @@ func _ready() -> void:
 	quit_btn.pressed.connect(func(): quit_requested.emit())
 	sens_slider.value_changed.connect(_on_sens_changed)
 	vol_slider.value_changed.connect(_on_vol_changed)
+	vsync_option.clear()
+	vsync_option.add_item("Off")
+	vsync_option.add_item("On")
+	vsync_option.item_selected.connect(_on_vsync_changed)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -53,6 +57,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			open_pause()
 		get_viewport().set_input_as_handled()
+
+
+static func _apply_deferred_focus(ctrl: Control) -> void:
+	if is_instance_valid(ctrl) and ctrl.is_inside_tree() and ctrl.is_visible_in_tree():
+		ctrl.grab_focus()
 
 
 func open_pause() -> void:
@@ -65,7 +74,7 @@ func open_pause() -> void:
 	_suspend_hud_layers()
 	visible = true
 	_sync_controls()
-	resume_btn.call_deferred("grab_focus")
+	_apply_deferred_focus.bind(resume_btn).call_deferred()
 
 
 func close_pause() -> void:
@@ -106,6 +115,7 @@ func _sync_controls() -> void:
 	sens_val.text = "%.2fx" % StreetSettings.mouse_sens_scale
 	vol_slider.set_value_no_signal(StreetSettings.master_volume_db)
 	vol_val.text = "%.0f dB" % StreetSettings.master_volume_db
+	vsync_option.selected = 1 if StreetSettings.vsync_enabled else 0
 
 
 func _on_sens_changed(val: float) -> void:
@@ -117,6 +127,11 @@ func _on_sens_changed(val: float) -> void:
 func _on_vol_changed(val: float) -> void:
 	StreetSettings.master_volume_db = val
 	vol_val.text = "%.0f dB" % val
+	StreetSettings.save_settings()
+
+
+func _on_vsync_changed(idx: int) -> void:
+	StreetSettings.vsync_enabled = (idx == 1)
 	StreetSettings.save_settings()
 
 

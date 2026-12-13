@@ -1,5 +1,5 @@
 ## Interactive 3D District Beacon for Stage 1 Street City.
-## Reuses scripts/interactable.gd without any detective dependencies.
+## Reuses game/core/street_interactable.gd without any detective dependencies.
 class_name DistrictBeacon
 extends Node3D
 
@@ -7,7 +7,7 @@ signal beacon_interacted(district_id: String, summary: String)
 
 var district_id: String = ""
 var district_summary: String = ""
-var _interact_area: Interactable = null
+var _interact_area: StreetInteractable = null
 
 
 func configure(id: String, label_text: String, role_text: String, summary: String, col: Color) -> void:
@@ -58,11 +58,10 @@ func configure(id: String, label_text: String, role_text: String, summary: Strin
 	lbl.position = Vector3(0.0, 2.35, 0.0)
 	add_child(lbl)
 
-	_interact_area = Interactable.new()
+	_interact_area = StreetInteractable.new()
 	_interact_area.name = "BeaconInteractable"
 	_interact_area.position = Vector3(0.0, 1.0, 0.0)
 	_interact_area.prompt_text = "Inspect %s" % label_text
-	_interact_area.show_narrative_feedback = false
 	var cshape := CollisionShape3D.new()
 	var sph := SphereShape3D.new()
 	sph.radius = 2.1

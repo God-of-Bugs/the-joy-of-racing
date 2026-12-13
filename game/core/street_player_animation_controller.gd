@@ -1,30 +1,47 @@
-class_name PlayerAnimationController
+class_name StreetPlayerAnimationController
 extends Node
 
-## Modular AnimationPlayer + AnimationTree controller for Aarav.
+## Neutral AnimationPlayer + AnimationTree locomotion and interaction controller.
 ## Keeps locomotion state machine, speed blendspaces, start/stop/turn polish,
-## crouch stance, and upper-body interaction OneShot completely decoupled
-## from movement physics in player.gd.
+## crouch stance, and upper-body interaction OneShot decoupled from movement physics.
+## Supports configurable character rigs and clip mappings for drop-in rig replacement.
 
-const UPPER_BODY_BONES: Array[String] = [
+const DEFAULT_UPPER_BODY_BONES: Array[String] = [
 	"Spine", "Chest", "UpperChest", "Neck", "Head",
 	"Shoulder.L", "UpperArm.L", "Forearm.L", "Hand.L",
 	"Shoulder.R", "UpperArm.R", "Forearm.R", "Hand.R",
 ]
 
-const LOOPING_CLIPS: Array[String] = [
+const DEFAULT_LOOPING_CLIPS: Array[String] = [
 	"idle", "walk", "jog", "sprint",
 	"crouch_idle", "crouch_walk",
 	"turn_left", "turn_right",
 	"interact_idle",
 ]
 
-const ONE_SHOT_CLIPS: Array[String] = [
+const DEFAULT_ONE_SHOT_CLIPS: Array[String] = [
 	"start_move", "stop_move",
 	"interact_examine", "interact_terminal", "interact_biometric",
 ]
 
 @export var rig_root_path: NodePath = NodePath("../Model/AaravRig")
+@export var upper_body_bones: Array[String] = DEFAULT_UPPER_BODY_BONES.duplicate()
+@export var animation_clip_map: Dictionary = {
+	"idle": "idle",
+	"walk": "walk",
+	"jog": "jog",
+	"sprint": "sprint",
+	"crouch_idle": "crouch_idle",
+	"crouch_walk": "crouch_walk",
+	"start_move": "start_move",
+	"stop_move": "stop_move",
+	"turn_left": "turn_left",
+	"turn_right": "turn_right",
+	"interact_idle": "interact_idle",
+	"interact_examine": "interact_examine",
+	"interact_terminal": "interact_terminal",
+	"interact_biometric": "interact_biometric",
+}
 @export var walk_clip_speed: float = 2.7
 @export var jog_clip_speed: float = 4.1
 @export var sprint_clip_speed: float = 5.5
@@ -56,7 +73,7 @@ func setup() -> bool:
 		var model_node := get_node_or_null(NodePath("../Model"))
 		if model_node and model_node.get_child_count() > 0:
 			for c in model_node.get_children():
-				if c.name == "AaravRig" or _find_node_of_type(c, "AnimationPlayer"):
+				if _find_node_of_type(c, "AnimationPlayer"):
 					rig = c
 					break
 	if not rig:
@@ -83,22 +100,23 @@ func _find_node_of_type(root: Node, type_name: String) -> Node:
 	return null
 
 
-func _resolve_anim_name(base_name: String) -> StringName:
-	if anim_player.has_animation(base_name):
-		return StringName(base_name)
+func _resolve_anim_name(logical_name: String) -> StringName:
+	var mapped := String(animation_clip_map.get(logical_name, logical_name))
+	if anim_player.has_animation(mapped):
+		return StringName(mapped)
 	for candidate in anim_player.get_animation_list():
 		var s := String(candidate)
-		if s.ends_with("/" + base_name) or s == base_name:
+		if s.ends_with("/" + mapped) or s == mapped:
 			return StringName(s)
-	return StringName(base_name)
+	return StringName(mapped)
 
 
 func _configure_clip_loops() -> void:
-	for clip_name in LOOPING_CLIPS:
+	for clip_name in DEFAULT_LOOPING_CLIPS:
 		var resolved := _resolve_anim_name(clip_name)
 		if anim_player.has_animation(resolved):
 			anim_player.get_animation(resolved).loop_mode = Animation.LOOP_LINEAR
-	for clip_name in ONE_SHOT_CLIPS:
+	for clip_name in DEFAULT_ONE_SHOT_CLIPS:
 		var resolved := _resolve_anim_name(clip_name)
 		if anim_player.has_animation(resolved):
 			anim_player.get_animation(resolved).loop_mode = Animation.LOOP_NONE
@@ -118,7 +136,7 @@ func _build_animation_tree(rig: Node) -> void:
 	# 1. Locomotion StateMachine
 	var sm := AnimationNodeStateMachine.new()
 
-	# IdleMove BlendSpace1D: 0.0 idle -> 2.7 walk -> 4.1 jog -> 5.5 sprint
+	# IdleMove BlendSpace1D: 0.0 idle -> walk -> jog -> sprint
 	var bs_move := AnimationNodeBlendSpace1D.new()
 	bs_move.min_space = 0.0
 	bs_move.max_space = sprint_clip_speed
@@ -134,7 +152,7 @@ func _build_animation_tree(rig: Node) -> void:
 		bs_move.add_blend_point(node, float(pt[0]), -1, StringName(pt[1]))
 	sm.add_node(&"IdleMove", bs_move, Vector2(220, 60))
 
-	# Crouch BlendSpace1D: 0.0 crouch_idle -> 1.65 crouch_walk
+	# Crouch BlendSpace1D: 0.0 crouch_idle -> crouch_walk
 	var bs_crouch := AnimationNodeBlendSpace1D.new()
 	bs_crouch.min_space = 0.0
 	bs_crouch.max_space = crouch_walk_clip_speed
@@ -240,7 +258,7 @@ func _build_animation_tree(rig: Node) -> void:
 	oneshot.filter_enabled = true
 
 	var skel_subpath := String(rig.get_path_to(skeleton))
-	for bname in UPPER_BODY_BONES:
+	for bname in upper_body_bones:
 		oneshot.set_filter_path(NodePath(skel_subpath + ":" + bname), true)
 
 	bt.add_node(&"UpperBodyOneShot", oneshot, Vector2(520, 40))
@@ -290,7 +308,7 @@ func play_interaction_anim(kind: String = "examine") -> void:
 		"biometric", "scanner", "door":
 			clean_kind = "biometric"
 			_interact_hold_timer = 0.75
-		"inspect", "clue":
+		"inspect", "interact":
 			clean_kind = "inspect"
 			_interact_hold_timer = 0.85
 		_:
@@ -317,7 +335,7 @@ func update_locomotion(
 	if _interact_hold_timer > 0.0:
 		_interact_hold_timer = maxf(0.0, _interact_hold_timer - delta)
 
-	# Guard against stray horizontal drift in cutscenes
+	# Guard against stray horizontal drift when control is disabled
 	var effective_speed := horiz_speed if (control_enabled or horiz_speed > 0.15) else 0.0
 	_smoothed_speed = lerpf(_smoothed_speed, effective_speed, clampf(delta * 14.0, 0.0, 1.0))
 	var moving_now := _smoothed_speed > 0.35

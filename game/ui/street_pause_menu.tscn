@@ -124,6 +124,18 @@ layout_mode = 2
 horizontal_alignment = 2
 text = "0 dB"
 
+[node name="VsyncRow" type="HBoxContainer" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/VsyncRow"]
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 2
+text = "VSync"
+
+[node name="VsyncSelect" type="OptionButton" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox/VsyncRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
 [node name="Sep2" type="HSeparator" parent="Backdrop/SafeMargin/CenterBox/MainCard/Margin/VBox"]
 layout_mode = 2
 

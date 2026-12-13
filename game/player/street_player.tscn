@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://game/player/street_player.gd" id="1_sp"]
 [ext_resource type="PackedScene" path="res://assets/characters/aarav/aarav_detective.glb" id="2_rig"]
-[ext_resource type="Script" path="res://scripts/player_animation_controller.gd" id="3_anim"]
+[ext_resource type="Script" path="res://game/core/street_player_animation_controller.gd" id="3_anim"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_sp"]
 

@@ -1,0 +1,1009 @@
+# build_nexus_city_assets.gd
+# Authoring tool (run once headless) that extends the approved NEXUS STREET prototype
+# into a complete set of city road-chunk templates, district buildings, parks, and landmarks.
+# All assets live under res://scene/nexus_street/ and preserve the approved prototype untouched.
+extends SceneTree
+
+const TEX_DIR := "res://scene/nexus_street/textures/"
+const MAT_DIR := "res://scene/nexus_street/materials/"
+const MESH_DIR := "res://scene/nexus_street/meshes/"
+const SCENE_STREET_DIR := "res://scene/nexus_street/street/"
+const SCENE_BLDG_DIR := "res://scene/nexus_street/buildings/"
+const SCENE_PROP_DIR := "res://scene/nexus_street/props/"
+
+var mats: Dictionary = {}
+
+
+func _init() -> void:
+	print("[CityBuilder] Loading approved materials & creating district additions...")
+	_load_and_create_materials()
+
+	print("[CityBuilder] Building 64x64 seamless road/intersection chunk bases...")
+	_build_chunk_road_ns_64()
+	_build_chunk_road_ew_64()
+	_build_chunk_road_bazaar_64()
+	_build_chunk_plaza_base_64()
+
+	print("[CityBuilder] Building District Props (Market Stall, Bus Shelter, Bench, Clocktower)...")
+	_build_market_stall()
+	_build_bus_shelter()
+	_build_park_bench()
+	_build_clocktower()
+
+	print("[CityBuilder] Building District Buildings (Commercial, Market, Residential, Corporate, Civic)...")
+	_build_comm_cafe()
+	_build_comm_medical()
+	_build_comm_hardware()
+	_build_mkt_textiles()
+	_build_res_society_a()
+	_build_res_society_b()
+	_build_corp_fincorp()
+	_build_corp_infotech()
+	_build_civic_hall()
+	_build_hero_rear_wing()
+	_build_civic_park_48()
+
+	print("[CityBuilder] All NEXUS CITY district assets built cleanly!")
+	quit(0)
+
+
+# =============================================================================
+# MATERIAL LOADING & ADDITIONS
+# =============================================================================
+
+func _load_existing_mat(mat_name: String) -> void:
+	var path := MAT_DIR + mat_name + ".tres"
+	if ResourceLoader.exists(path):
+		mats[mat_name] = load(path)
+
+
+func _make_mat(
+	mat_name: String,
+	albedo_col: Color,
+	roughness: float,
+	metallic: float = 0.0,
+	tex_albedo: String = "",
+	tex_normal: String = "",
+	tex_rough: String = "",
+	normal_scale: float = 1.0,
+	emission_col: Color = Color.BLACK,
+	emission_energy: float = 0.0
+) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.albedo_color = albedo_col
+	m.roughness = roughness
+	m.metallic = metallic
+	if tex_albedo != "":
+		m.albedo_texture = load(TEX_DIR + tex_albedo)
+	if tex_normal != "":
+		m.normal_enabled = true
+		m.normal_texture = load(TEX_DIR + tex_normal)
+		m.normal_scale = normal_scale
+	if tex_rough != "":
+		m.roughness_texture = load(TEX_DIR + tex_rough)
+		m.roughness = 1.0
+	if emission_energy > 0.0:
+		m.emission_enabled = true
+		m.emission = emission_col
+		m.emission_energy_multiplier = emission_energy
+		if tex_albedo != "":
+			m.emission_texture = m.albedo_texture
+			m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	var path := MAT_DIR + mat_name + ".tres"
+	ResourceSaver.save(m, path)
+	mats[mat_name] = load(path)
+	return mats[mat_name]
+
+
+func _load_and_create_materials() -> void:
+	for existing in [
+		"mat_asphalt", "mat_paver", "mat_concrete_curb", "mat_curb_yellow", "mat_curb_black",
+		"mat_marking_white", "mat_marking_yellow", "mat_tactile_yellow", "mat_iron_grate",
+		"mat_granite_dark", "mat_sandstone", "mat_plaster_cream", "mat_plaster_ochre",
+		"mat_plaster_slate", "mat_brick_heritage", "mat_shutter_steel", "mat_awning_striped",
+		"mat_metal_dark", "mat_metal_steel", "mat_wood_teak", "mat_ac_white", "mat_tank_black",
+		"mat_glass_reflective", "mat_glass_shopfront", "mat_interior_dark",
+		"mat_interior_warm_lit", "mat_interior_cool_lit", "mat_atm_glow",
+		"mat_lamp_lens", "mat_beacon_red", "mat_bark", "mat_foliage",
+		"mat_sign_verma", "mat_sign_apex", "mat_sign_sharma", "mat_sign_nagrik"
+	]:
+		_load_existing_mat(existing)
+
+	# New District Materials
+	_make_mat("mat_grass", Color(0.95, 0.98, 0.92, 1.0), 0.90, 0.0, "grass_albedo.png")
+	_make_mat("mat_plaster_terra", Color(0.76, 0.48, 0.38, 1.0), 0.86, 0.0,
+		"plaster_albedo.png", "plaster_normal.png", "plaster_roughness.png", 0.9)
+	_make_mat("mat_awning_blue", Color(0.95, 0.95, 0.95, 1.0), 0.90, 0.0, "awning_blue_albedo.png")
+	_make_mat("mat_awning_green", Color(0.95, 0.95, 0.95, 1.0), 0.90, 0.0, "awning_green_albedo.png")
+
+	# District Signboards (Multiply emission so colors never blow out!)
+	_make_mat("mat_sign_spice_cafe", Color(1, 1, 1, 1), 0.35, 0.05,
+		"sign_spice_cafe.png", "", "", 1.0, Color(1.0, 0.92, 0.80), 0.85)
+	_make_mat("mat_sign_shanti_medical", Color(1, 1, 1, 1), 0.30, 0.05,
+		"sign_shanti_medical.png", "", "", 1.0, Color(0.92, 1.0, 0.95), 0.78)
+	_make_mat("mat_sign_metro_hardware", Color(1, 1, 1, 1), 0.35, 0.05,
+		"sign_metro_hardware.png", "", "", 1.0, Color(1.0, 0.96, 0.85), 0.85)
+	_make_mat("mat_sign_bazaar_textiles", Color(1, 1, 1, 1), 0.35, 0.05,
+		"sign_bazaar_textiles.png", "", "", 1.0, Color(1.0, 0.90, 0.82), 0.85)
+	_make_mat("mat_sign_nexus_fincorp", Color(1, 1, 1, 1), 0.28, 0.10,
+		"sign_nexus_fincorp.png", "", "", 1.0, Color(0.90, 0.96, 1.0), 0.88)
+	_make_mat("mat_sign_indra_infotech", Color(1, 1, 1, 1), 0.28, 0.10,
+		"sign_indra_infotech.png", "", "", 1.0, Color(0.88, 1.0, 0.96), 0.88)
+	_make_mat("mat_sign_civic_hall", Color(1, 1, 1, 1), 0.35, 0.05,
+		"sign_civic_hall.png", "", "", 1.0, Color(1.0, 0.94, 0.82), 0.80)
+	_make_mat("mat_sign_bus_stop", Color(1, 1, 1, 1), 0.30, 0.05,
+		"sign_bus_stop.png", "", "", 1.0, Color(0.95, 0.98, 1.0), 0.88)
+
+
+# =============================================================================
+# GEOMETRY PRIMITIVES
+# =============================================================================
+
+func _get_st(buckets: Dictionary, mat_key: String) -> SurfaceTool:
+	if not buckets.has(mat_key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		buckets[mat_key] = st
+	return buckets[mat_key]
+
+
+func _add_box(buckets: Dictionary, mat_key: String, center: Vector3, size: Vector3, tile_m: float = 2.0) -> void:
+	var st := _get_st(buckets, mat_key)
+	var hx := size.x * 0.5
+	var hy := size.y * 0.5
+	var hz := size.z * 0.5
+	var x0 := center.x - hx
+	var x1 := center.x + hx
+	var y0 := center.y - hy
+	var y1 := center.y + hy
+	var z0 := center.z - hz
+	var z1 := center.z + hz
+	var inv := 1.0 / maxf(tile_m, 0.05)
+
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x0 * inv, z0 * inv)); st.add_vertex(Vector3(x0, y1, z0))
+	st.set_uv(Vector2(x1 * inv, z0 * inv)); st.add_vertex(Vector3(x1, y1, z0))
+	st.set_uv(Vector2(x1 * inv, z1 * inv)); st.add_vertex(Vector3(x1, y1, z1))
+	st.set_uv(Vector2(x0 * inv, z0 * inv)); st.add_vertex(Vector3(x0, y1, z0))
+	st.set_uv(Vector2(x1 * inv, z1 * inv)); st.add_vertex(Vector3(x1, y1, z1))
+	st.set_uv(Vector2(x0 * inv, z1 * inv)); st.add_vertex(Vector3(x0, y1, z1))
+
+	st.set_normal(Vector3.DOWN)
+	st.set_uv(Vector2(x0 * inv, z1 * inv)); st.add_vertex(Vector3(x0, y0, z1))
+	st.set_uv(Vector2(x1 * inv, z1 * inv)); st.add_vertex(Vector3(x1, y0, z1))
+	st.set_uv(Vector2(x1 * inv, z0 * inv)); st.add_vertex(Vector3(x1, y0, z0))
+	st.set_uv(Vector2(x0 * inv, z1 * inv)); st.add_vertex(Vector3(x0, y0, z1))
+	st.set_uv(Vector2(x1 * inv, z0 * inv)); st.add_vertex(Vector3(x1, y0, z0))
+	st.set_uv(Vector2(x0 * inv, z0 * inv)); st.add_vertex(Vector3(x0, y0, z0))
+
+	st.set_normal(Vector3.BACK)
+	st.set_uv(Vector2(x0 * inv, -y1 * inv)); st.add_vertex(Vector3(x0, y1, z1))
+	st.set_uv(Vector2(x1 * inv, -y1 * inv)); st.add_vertex(Vector3(x1, y1, z1))
+	st.set_uv(Vector2(x1 * inv, -y0 * inv)); st.add_vertex(Vector3(x1, y0, z1))
+	st.set_uv(Vector2(x0 * inv, -y1 * inv)); st.add_vertex(Vector3(x0, y1, z1))
+	st.set_uv(Vector2(x1 * inv, -y0 * inv)); st.add_vertex(Vector3(x1, y0, z1))
+	st.set_uv(Vector2(x0 * inv, -y0 * inv)); st.add_vertex(Vector3(x0, y0, z1))
+
+	st.set_normal(Vector3.FORWARD)
+	st.set_uv(Vector2(-x1 * inv, -y1 * inv)); st.add_vertex(Vector3(x1, y1, z0))
+	st.set_uv(Vector2(-x0 * inv, -y1 * inv)); st.add_vertex(Vector3(x0, y1, z0))
+	st.set_uv(Vector2(-x0 * inv, -y0 * inv)); st.add_vertex(Vector3(x0, y0, z0))
+	st.set_uv(Vector2(-x1 * inv, -y1 * inv)); st.add_vertex(Vector3(x1, y1, z0))
+	st.set_uv(Vector2(-x0 * inv, -y0 * inv)); st.add_vertex(Vector3(x0, y0, z0))
+	st.set_uv(Vector2(-x1 * inv, -y0 * inv)); st.add_vertex(Vector3(x1, y0, z0))
+
+	st.set_normal(Vector3.RIGHT)
+	st.set_uv(Vector2(-z1 * inv, -y1 * inv)); st.add_vertex(Vector3(x1, y1, z1))
+	st.set_uv(Vector2(-z0 * inv, -y1 * inv)); st.add_vertex(Vector3(x1, y1, z0))
+	st.set_uv(Vector2(-z0 * inv, -y0 * inv)); st.add_vertex(Vector3(x1, y0, z0))
+	st.set_uv(Vector2(-z1 * inv, -y1 * inv)); st.add_vertex(Vector3(x1, y1, z1))
+	st.set_uv(Vector2(-z0 * inv, -y0 * inv)); st.add_vertex(Vector3(x1, y0, z0))
+	st.set_uv(Vector2(-z1 * inv, -y0 * inv)); st.add_vertex(Vector3(x1, y0, z1))
+
+	st.set_normal(Vector3.LEFT)
+	st.set_uv(Vector2(z0 * inv, -y1 * inv)); st.add_vertex(Vector3(x0, y1, z0))
+	st.set_uv(Vector2(z1 * inv, -y1 * inv)); st.add_vertex(Vector3(x0, y1, z1))
+	st.set_uv(Vector2(z1 * inv, -y0 * inv)); st.add_vertex(Vector3(x0, y0, z1))
+	st.set_uv(Vector2(z0 * inv, -y1 * inv)); st.add_vertex(Vector3(x0, y1, z0))
+	st.set_uv(Vector2(z1 * inv, -y0 * inv)); st.add_vertex(Vector3(x0, y0, z1))
+	st.set_uv(Vector2(z0 * inv, -y0 * inv)); st.add_vertex(Vector3(x0, y0, z0))
+
+
+func _add_sign_quad_x(buckets: Dictionary, mat_key: String, center: Vector3, width_z: float, height_y: float, facing_x: float) -> void:
+	var st := _get_st(buckets, mat_key)
+	var hw := width_z * 0.5
+	var hh := height_y * 0.5
+	var x := center.x
+	var y0 := center.y - hh
+	var y1 := center.y + hh
+	var z0 := center.z - hw
+	var z1 := center.z + hw
+	if facing_x > 0.0:
+		st.set_normal(Vector3.RIGHT)
+		st.set_uv(Vector2(0, 0)); st.add_vertex(Vector3(x, y1, z1))
+		st.set_uv(Vector2(1, 0)); st.add_vertex(Vector3(x, y1, z0))
+		st.set_uv(Vector2(1, 1)); st.add_vertex(Vector3(x, y0, z0))
+		st.set_uv(Vector2(0, 0)); st.add_vertex(Vector3(x, y1, z1))
+		st.set_uv(Vector2(1, 1)); st.add_vertex(Vector3(x, y0, z0))
+		st.set_uv(Vector2(0, 1)); st.add_vertex(Vector3(x, y0, z1))
+	else:
+		st.set_normal(Vector3.LEFT)
+		st.set_uv(Vector2(0, 0)); st.add_vertex(Vector3(x, y1, z0))
+		st.set_uv(Vector2(1, 0)); st.add_vertex(Vector3(x, y1, z1))
+		st.set_uv(Vector2(1, 1)); st.add_vertex(Vector3(x, y0, z1))
+		st.set_uv(Vector2(0, 0)); st.add_vertex(Vector3(x, y1, z0))
+		st.set_uv(Vector2(1, 1)); st.add_vertex(Vector3(x, y0, z1))
+		st.set_uv(Vector2(0, 1)); st.add_vertex(Vector3(x, y0, z0))
+
+
+func _add_sign_quad_z(buckets: Dictionary, mat_key: String, center: Vector3, width_x: float, height_y: float, facing_z: float) -> void:
+	var st := _get_st(buckets, mat_key)
+	var hw := width_x * 0.5
+	var hh := height_y * 0.5
+	var z := center.z
+	var y0 := center.y - hh
+	var y1 := center.y + hh
+	var x0 := center.x - hw
+	var x1 := center.x + hw
+	if facing_z > 0.0:
+		st.set_normal(Vector3.BACK)
+		st.set_uv(Vector2(0, 0)); st.add_vertex(Vector3(x0, y1, z))
+		st.set_uv(Vector2(1, 0)); st.add_vertex(Vector3(x1, y1, z))
+		st.set_uv(Vector2(1, 1)); st.add_vertex(Vector3(x1, y0, z))
+		st.set_uv(Vector2(0, 0)); st.add_vertex(Vector3(x0, y1, z))
+		st.set_uv(Vector2(1, 1)); st.add_vertex(Vector3(x1, y0, z))
+		st.set_uv(Vector2(0, 1)); st.add_vertex(Vector3(x0, y0, z))
+	else:
+		st.set_normal(Vector3.FORWARD)
+		st.set_uv(Vector2(0, 0)); st.add_vertex(Vector3(x1, y1, z))
+		st.set_uv(Vector2(1, 0)); st.add_vertex(Vector3(x0, y1, z))
+		st.set_uv(Vector2(1, 1)); st.add_vertex(Vector3(x0, y0, z))
+		st.set_uv(Vector2(0, 0)); st.add_vertex(Vector3(x1, y1, z))
+		st.set_uv(Vector2(1, 1)); st.add_vertex(Vector3(x0, y0, z))
+		st.set_uv(Vector2(0, 1)); st.add_vertex(Vector3(x1, y0, z))
+
+
+func _add_tapered_cylinder(buckets: Dictionary, mat_key: String, p0: Vector3, p1: Vector3, r0: float, r1: float, segs: int = 10, tile_m: float = 1.5) -> void:
+	var st := _get_st(buckets, mat_key)
+	var axis := p1 - p0
+	var h := axis.length()
+	if h < 0.001:
+		return
+	var up := axis / h
+	var ref := Vector3.FORWARD if absf(up.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT
+	var tangent := up.cross(ref).normalized()
+	var bitangent := up.cross(tangent).normalized()
+	for i in range(segs):
+		var a0 := float(i) / float(segs) * TAU
+		var a1 := float(i + 1) / float(segs) * TAU
+		var d0 := tangent * cos(a0) + bitangent * sin(a0)
+		var d1 := tangent * cos(a1) + bitangent * sin(a1)
+		var v00 := p0 + d0 * r0; var v10 := p0 + d1 * r0
+		var v01 := p1 + d0 * r1; var v11 := p1 + d1 * r1
+		var u0 := float(i) / float(segs); var u1 := float(i + 1) / float(segs)
+		var vh := h / tile_m
+		st.set_normal(d0); st.set_uv(Vector2(u0, 0.0)); st.add_vertex(v01)
+		st.set_normal(d1); st.set_uv(Vector2(u1, 0.0)); st.add_vertex(v11)
+		st.set_normal(d1); st.set_uv(Vector2(u1, vh)); st.add_vertex(v10)
+		st.set_normal(d0); st.set_uv(Vector2(u0, 0.0)); st.add_vertex(v01)
+		st.set_normal(d1); st.set_uv(Vector2(u1, vh)); st.add_vertex(v10)
+		st.set_normal(d0); st.set_uv(Vector2(u0, vh)); st.add_vertex(v00)
+		st.set_normal(up)
+		st.set_uv(Vector2(0.5, 0.5)); st.add_vertex(p1)
+		st.set_uv(Vector2(0.5 + cos(a1) * 0.5, 0.5 + sin(a1) * 0.5)); st.add_vertex(v11)
+		st.set_uv(Vector2(0.5 + cos(a0) * 0.5, 0.5 + sin(a0) * 0.5)); st.add_vertex(v01)
+
+
+func _commit_and_save_mesh(buckets: Dictionary, mesh_name: String) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var idx := 0
+	for mat_key in buckets.keys():
+		var st: SurfaceTool = buckets[mat_key]
+		st.generate_tangents()
+		st.commit(mesh)
+		if mats.has(mat_key):
+			mesh.surface_set_material(idx, mats[mat_key])
+		idx += 1
+	var path := MESH_DIR + mesh_name + ".res"
+	ResourceSaver.save(mesh, path)
+	return load(path)
+
+
+func _save_scene(root: Node, path: String) -> void:
+	for c in root.get_children():
+		_set_owner_recursive(c, root)
+	var ps := PackedScene.new()
+	ps.pack(root)
+	ResourceSaver.save(ps, path)
+	root.queue_free()
+
+
+func _set_owner_recursive(node: Node, owner: Node) -> void:
+	node.owner = owner
+	for c in node.get_children():
+		_set_owner_recursive(c, owner)
+
+
+func _add_collider(body: StaticBody3D, center: Vector3, size: Vector3) -> void:
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	cs.shape = box
+	cs.position = center
+	body.add_child(cs)
+
+
+# =============================================================================
+# 1. SEAMLESS 64m x 64m CHUNK ROAD TEMPLATES
+# Every chunk spans [-32, +32] x [-32, +32].
+# Outer perimeter roads occupy |x| in [27.8, 32.0] and |z| in [27.8, 32.0] (half-roads -> 8.4m full streets).
+# Perimeter sidewalks occupy |x| in [24.0, 27.8] and |z| in [24.0, 27.8] at Y = 0.15m.
+# =============================================================================
+
+func _add_perimeter_frame_64(b: Dictionary, body: StaticBody3D) -> void:
+	# Full chunk asphalt base at Y = -0.05 (size 64x0.1x64 -> zero drop holes anywhere!)
+	_add_box(b, "mat_asphalt", Vector3(0, -0.05, 0), Vector3(64.0, 0.1, 64.0), 3.0)
+	_add_collider(body, Vector3(0, -0.05, 0), Vector3(64.0, 0.1, 64.0))
+
+	# Outer road drainage gutters along |x| = 27.95, |z| = 27.95 (inner edge of 8.4m roads)
+	_add_box(b, "mat_concrete_curb", Vector3(-27.98, 0.002, 0.0), Vector3(0.36, 0.02, 55.6), 2.0)
+	_add_box(b, "mat_concrete_curb", Vector3(27.98, 0.002, 0.0), Vector3(0.36, 0.02, 55.6), 2.0)
+	_add_box(b, "mat_concrete_curb", Vector3(0.0, 0.002, -27.98), Vector3(55.6, 0.02, 0.36), 2.0)
+	_add_box(b, "mat_concrete_curb", Vector3(0.0, 0.002, 27.98), Vector3(55.6, 0.02, 0.36), 2.0)
+
+	# White outer lane edge lines (inside gutters)
+	_add_box(b, "mat_marking_white", Vector3(-28.3, 0.008, 0.0), Vector3(0.12, 0.01, 51.0), 1.0)
+	_add_box(b, "mat_marking_white", Vector3(28.3, 0.008, 0.0), Vector3(0.12, 0.01, 51.0), 1.0)
+	_add_box(b, "mat_marking_white", Vector3(0.0, 0.008, -28.3), Vector3(51.0, 0.01, 0.12), 1.0)
+	_add_box(b, "mat_marking_white", Vector3(0.0, 0.008, 28.3), Vector3(51.0, 0.01, 0.12), 1.0)
+
+	# Seam-owned yellow dashed centerlines ONLY on +X = 32.0 and +Z = 32.0 (zero Z-fighting!)
+	for i in range(-3, 4):
+		var d := float(i) * 6.8
+		_add_box(b, "mat_marking_yellow", Vector3(31.95, 0.008, d), Vector3(0.10, 0.01, 3.0), 1.0)
+		_add_box(b, "mat_marking_yellow", Vector3(d, 0.008, 31.95), Vector3(3.0, 0.01, 0.10), 1.0)
+
+	# Intersection crosswalk halves at corners (z = +-26.5 across x = +-29.9, x = +-26.5 across z = +-29.9)
+	for sgn: float in [-1.0, 1.0]:
+		for bx in range(3):
+			_add_box(b, "mat_marking_white", Vector3(sgn * (28.7 + float(bx) * 1.1), 0.009, -26.5), Vector3(0.46, 0.01, 2.2), 1.0)
+			_add_box(b, "mat_marking_white", Vector3(sgn * (28.7 + float(bx) * 1.1), 0.009, 26.5), Vector3(0.46, 0.01, 2.2), 1.0)
+			_add_box(b, "mat_marking_white", Vector3(-26.5, 0.009, sgn * (28.7 + float(bx) * 1.1)), Vector3(2.2, 0.01, 0.46), 1.0)
+			_add_box(b, "mat_marking_white", Vector3(26.5, 0.009, sgn * (28.7 + float(bx) * 1.1)), Vector3(2.2, 0.01, 0.46), 1.0)
+
+	# Manhole covers
+	_add_tapered_cylinder(b, "mat_iron_grate", Vector3(29.8, 0.005, -8.0), Vector3(29.8, 0.022, -8.0), 0.36, 0.34, 10)
+	_add_tapered_cylinder(b, "mat_iron_grate", Vector3(-8.0, 0.005, 29.8), Vector3(-8.0, 0.022, 29.8), 0.36, 0.34, 10)
+
+
+func _build_chunk_road_ns_64() -> void:
+	# 64x64 chunk with central NS street (X in [-4.2, +4.2]), West & East buildable zones
+	var b := {}
+	var root := Node3D.new(); root.name = "ChunkRoad_NS_64"
+	var body := StaticBody3D.new(); body.name = "RoadCollision"; root.add_child(body)
+	_add_perimeter_frame_64(b, body)
+
+	# Central NS road markings & gutters (X = +-4.0)
+	_add_box(b, "mat_concrete_curb", Vector3(-4.0, 0.002, 0.0), Vector3(0.40, 0.02, 55.6), 2.0)
+	_add_box(b, "mat_concrete_curb", Vector3(4.0, 0.002, 0.0), Vector3(0.40, 0.02, 55.6), 2.0)
+	_add_box(b, "mat_marking_white", Vector3(-3.72, 0.008, 0.0), Vector3(0.12, 0.01, 49.0), 1.0)
+	_add_box(b, "mat_marking_white", Vector3(3.72, 0.008, 0.0), Vector3(0.12, 0.01, 49.0), 1.0)
+	for iz in range(-3, 4):
+		_add_box(b, "mat_marking_yellow", Vector3(0.0, 0.008, float(iz) * 6.8), Vector3(0.14, 0.01, 3.0), 1.0)
+	for cz: float in [-26.0, 26.0]:
+		for bx in range(-3, 4):
+			_add_box(b, "mat_marking_white", Vector3(float(bx) * 1.0, 0.009, cz), Vector3(0.46, 0.01, 2.6), 1.0)
+	for gz in [-16.0, 16.0]:
+		_add_box(b, "mat_iron_grate", Vector3(-3.98, 0.015, gz), Vector3(0.32, 0.02, 0.72), 1.0)
+		_add_box(b, "mat_iron_grate", Vector3(3.98, 0.015, gz), Vector3(0.32, 0.02, 0.72), 1.0)
+	_add_tapered_cylinder(b, "mat_iron_grate", Vector3(-1.8, 0.005, -12.0), Vector3(-1.8, 0.022, -12.0), 0.36, 0.34, 10)
+	_add_tapered_cylinder(b, "mat_iron_grate", Vector3(1.8, 0.005, 10.0), Vector3(1.8, 0.022, 10.0), 0.36, 0.34, 10)
+
+	# Two Block Sidewalk Platforms (West: X in [-27.8, -4.2], East: X in [4.2, 27.8], Z in [-27.8, 27.8])
+	for sx: float in [-16.0, 16.0]:
+		_add_box(b, "mat_paver", Vector3(sx, 0.075, 0.0), Vector3(23.6, 0.15, 55.6), 1.6)
+		_add_collider(body, Vector3(sx, 0.075, 0.0), Vector3(23.6, 0.15, 55.6))
+	# Tactile strips along central NS sidewalks
+	_add_box(b, "mat_tactile_yellow", Vector3(-5.1, 0.154, 0.0), Vector3(0.40, 0.012, 51.0), 1.0)
+	_add_box(b, "mat_tactile_yellow", Vector3(5.1, 0.154, 0.0), Vector3(0.40, 0.012, 51.0), 1.0)
+
+	# Concrete curbs along X = +-4.32 and outer +-27.68
+	_add_box(b, "mat_concrete_curb", Vector3(-4.32, 0.085, 0.0), Vector3(0.24, 0.17, 55.6), 1.5)
+	_add_box(b, "mat_concrete_curb", Vector3(4.32, 0.085, 0.0), Vector3(0.24, 0.17, 55.6), 1.5)
+	_add_box(b, "mat_concrete_curb", Vector3(-27.68, 0.085, 0.0), Vector3(0.24, 0.17, 55.6), 1.5)
+	_add_box(b, "mat_concrete_curb", Vector3(27.68, 0.085, 0.0), Vector3(0.24, 0.17, 55.6), 1.5)
+
+	var mi := MeshInstance3D.new()
+	mi.name = "RoadMesh"
+	mi.mesh = _commit_and_save_mesh(b, "chunk_road_ns_64")
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	_save_scene(root, SCENE_STREET_DIR + "chunk_road_ns_64.tscn")
+
+
+func _build_chunk_road_ew_64() -> void:
+	# 64x64 chunk with central EW street (Z in [-4.2, +4.2]), North & South buildable zones
+	var b := {}
+	var root := Node3D.new(); root.name = "ChunkRoad_EW_64"
+	var body := StaticBody3D.new(); body.name = "RoadCollision"; root.add_child(body)
+	_add_perimeter_frame_64(b, body)
+
+	_add_box(b, "mat_concrete_curb", Vector3(0.0, 0.002, -4.0), Vector3(55.6, 0.02, 0.40), 2.0)
+	_add_box(b, "mat_concrete_curb", Vector3(0.0, 0.002, 4.0), Vector3(55.6, 0.02, 0.40), 2.0)
+	_add_box(b, "mat_marking_white", Vector3(0.0, 0.008, -3.72), Vector3(49.0, 0.01, 0.12), 1.0)
+	_add_box(b, "mat_marking_white", Vector3(0.0, 0.008, 3.72), Vector3(49.0, 0.01, 0.12), 1.0)
+	for ix in range(-3, 4):
+		_add_box(b, "mat_marking_yellow", Vector3(float(ix) * 6.8, 0.008, 0.0), Vector3(3.0, 0.01, 0.14), 1.0)
+	for cx: float in [-26.0, 26.0]:
+		for bz in range(-3, 4):
+			_add_box(b, "mat_marking_white", Vector3(cx, 0.009, float(bz) * 1.0), Vector3(2.6, 0.01, 0.46), 1.0)
+
+	for sz: float in [-16.0, 16.0]:
+		_add_box(b, "mat_paver", Vector3(0.0, 0.075, sz), Vector3(55.6, 0.15, 23.6), 1.6)
+		_add_collider(body, Vector3(0.0, 0.075, sz), Vector3(55.6, 0.15, 23.6))
+	_add_box(b, "mat_tactile_yellow", Vector3(0.0, 0.154, -5.1), Vector3(51.0, 0.012, 0.40), 1.0)
+	_add_box(b, "mat_tactile_yellow", Vector3(0.0, 0.154, 5.1), Vector3(51.0, 0.012, 0.40), 1.0)
+
+	_add_box(b, "mat_concrete_curb", Vector3(0.0, 0.085, -4.32), Vector3(55.6, 0.17, 0.24), 1.5)
+	_add_box(b, "mat_concrete_curb", Vector3(0.0, 0.085, 4.32), Vector3(55.6, 0.17, 0.24), 1.5)
+	_add_box(b, "mat_concrete_curb", Vector3(0.0, 0.085, -27.68), Vector3(55.6, 0.17, 0.24), 1.5)
+	_add_box(b, "mat_concrete_curb", Vector3(0.0, 0.085, 27.68), Vector3(55.6, 0.17, 0.24), 1.5)
+
+	var mi := MeshInstance3D.new()
+	mi.name = "RoadMesh"
+	mi.mesh = _commit_and_save_mesh(b, "chunk_road_ew_64")
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	_save_scene(root, SCENE_STREET_DIR + "chunk_road_ew_64.tscn")
+
+
+func _build_chunk_road_bazaar_64() -> void:
+	# Dense Market District chunk: paved narrow pedestrian-friendly market street down X = 0!
+	var b := {}
+	var root := Node3D.new(); root.name = "ChunkRoad_Bazaar_64"
+	var body := StaticBody3D.new(); body.name = "RoadCollision"; root.add_child(body)
+	_add_perimeter_frame_64(b, body)
+
+	# Central narrow bazaar lane (5.6m wide paved street at Y = 0.05 -> easy step transitions)
+	_add_box(b, "mat_concrete_curb", Vector3(0.0, 0.025, 0.0), Vector3(5.6, 0.05, 55.6), 2.0)
+	_add_collider(body, Vector3(0.0, 0.025, 0.0), Vector3(5.6, 0.05, 55.6))
+	# Sidewalk bazaar decks (Y = 0.15m)
+	for sx: float in [-15.3, 15.3]:
+		_add_box(b, "mat_paver", Vector3(sx, 0.075, 0.0), Vector3(25.0, 0.15, 55.6), 1.5)
+		_add_collider(body, Vector3(sx, 0.075, 0.0), Vector3(25.0, 0.15, 55.6))
+	_add_box(b, "mat_curb_yellow", Vector3(-2.9, 0.085, 0.0), Vector3(0.22, 0.17, 55.6), 1.5)
+	_add_box(b, "mat_curb_yellow", Vector3(2.9, 0.085, 0.0), Vector3(0.22, 0.17, 55.6), 1.5)
+
+	var mi := MeshInstance3D.new()
+	mi.name = "RoadMesh"
+	mi.mesh = _commit_and_save_mesh(b, "chunk_road_bazaar_64")
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	_save_scene(root, SCENE_STREET_DIR + "chunk_road_bazaar_64.tscn")
+
+
+func _build_chunk_plaza_base_64() -> void:
+	# Full 55.6m x 55.6m walkable island inside +-27.8m outer streets (for Parks, Corporate Plazas, Society Courtyards)
+	var b := {}
+	var root := Node3D.new(); root.name = "ChunkPlaza_Base_64"
+	var body := StaticBody3D.new(); body.name = "RoadCollision"; root.add_child(body)
+	_add_perimeter_frame_64(b, body)
+
+	_add_box(b, "mat_paver", Vector3(0.0, 0.075, 0.0), Vector3(55.6, 0.15, 55.6), 1.6)
+	_add_collider(body, Vector3(0.0, 0.075, 0.0), Vector3(55.6, 0.15, 55.6))
+
+	# Perimeter curbs & tactile walk
+	_add_box(b, "mat_concrete_curb", Vector3(-27.68, 0.085, 0.0), Vector3(0.24, 0.17, 55.6), 1.5)
+	_add_box(b, "mat_concrete_curb", Vector3(27.68, 0.085, 0.0), Vector3(0.24, 0.17, 55.6), 1.5)
+	_add_box(b, "mat_concrete_curb", Vector3(0.0, 0.085, -27.68), Vector3(55.6, 0.17, 0.24), 1.5)
+	_add_box(b, "mat_concrete_curb", Vector3(0.0, 0.085, 27.68), Vector3(55.6, 0.17, 0.24), 1.5)
+	_add_box(b, "mat_tactile_yellow", Vector3(-26.8, 0.154, 0.0), Vector3(0.40, 0.012, 53.0), 1.0)
+	_add_box(b, "mat_tactile_yellow", Vector3(26.8, 0.154, 0.0), Vector3(0.40, 0.012, 53.0), 1.0)
+
+	var mi := MeshInstance3D.new()
+	mi.name = "RoadMesh"
+	mi.mesh = _commit_and_save_mesh(b, "chunk_plaza_base_64")
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	_save_scene(root, SCENE_STREET_DIR + "chunk_plaza_base_64.tscn")
+
+
+# =============================================================================
+# 2. NEW DISTRICT PROPS (Market Stall, Bus Shelter, Bench, Clocktower)
+# =============================================================================
+
+func _build_market_stall() -> void:
+	var b := {}
+	var root := Node3D.new(); root.name = "MarketStall"
+	var body := StaticBody3D.new(); body.name = "StallCollision"; root.add_child(body)
+	# Wooden cart table (2.4m Z x 1.1m X)
+	_add_box(b, "mat_wood_teak", Vector3(0, 0.45, 0), Vector3(1.05, 0.85, 2.4), 1.0)
+	_add_collider(body, Vector3(0, 0.5, 0), Vector3(1.1, 1.0, 2.45))
+	# Goods crates on table
+	_add_box(b, "mat_plaster_ochre", Vector3(0.05, 1.02, -0.65), Vector3(0.55, 0.28, 0.65), 1.0)
+	_add_box(b, "mat_plaster_terra", Vector3(-0.05, 1.02, 0.25), Vector3(0.55, 0.28, 0.72), 1.0)
+	# Canopy support poles
+	for pz in [-1.1, 1.1]:
+		for px in [-0.46, 0.46]:
+			_add_tapered_cylinder(b, "mat_metal_dark", Vector3(px, 0.85, pz), Vector3(px, 2.25, pz), 0.025, 0.025, 6)
+	# Sloped striped canopy
+	for s in range(5):
+		var ax := -0.65 + float(s) * 0.32
+		var ay := 2.35 - float(s) * 0.06
+		_add_box(b, "mat_awning_striped", Vector3(ax, ay, 0), Vector3(0.36, 0.04, 2.6), 1.0)
+	# Hanging warm bulb
+	_add_box(b, "mat_lamp_lens", Vector3(0, 2.12, 0), Vector3(0.12, 0.14, 0.12), 1.0)
+	var mi := MeshInstance3D.new(); mi.name = "StallMesh"; mi.mesh = _commit_and_save_mesh(b, "market_stall"); root.add_child(mi)
+	_save_scene(root, SCENE_PROP_DIR + "market_stall.tscn")
+
+
+func _build_bus_shelter() -> void:
+	var b := {}
+	var root := Node3D.new(); root.name = "BusShelter"
+	var body := StaticBody3D.new(); body.name = "ShelterCollision"; root.add_child(body)
+	# Steel pillars & cantilevers
+	for pz in [-2.6, 0.0, 2.6]:
+		_add_tapered_cylinder(b, "mat_metal_dark", Vector3(-0.55, 0, pz), Vector3(-0.55, 2.65, pz), 0.07, 0.06, 8)
+		_add_box(b, "mat_metal_dark", Vector3(0.15, 2.68, pz), Vector3(1.65, 0.08, 0.08), 1.0)
+	# Roof canopy + backlit route board
+	_add_box(b, "mat_metal_steel", Vector3(0.15, 2.76, 0), Vector3(1.75, 0.10, 5.8), 1.5)
+	_add_box(b, "mat_glass_reflective", Vector3(-0.55, 1.35, 0), Vector3(0.04, 2.35, 5.2), 1.5)
+	_add_box(b, "mat_metal_dark", Vector3(0.95, 2.75, 0), Vector3(0.16, 0.72, 4.4), 1.0)
+	_add_sign_quad_x(b, "mat_sign_bus_stop", Vector3(1.04, 2.75, 0), 4.2, 0.64, 1.0)
+	# Steel bench
+	_add_box(b, "mat_metal_steel", Vector3(-0.15, 0.46, 0), Vector3(0.45, 0.06, 3.8), 1.0)
+	_add_box(b, "mat_metal_dark", Vector3(-0.15, 0.23, -1.5), Vector3(0.38, 0.44, 0.08), 1.0)
+	_add_box(b, "mat_metal_dark", Vector3(-0.15, 0.23, 1.5), Vector3(0.38, 0.44, 0.08), 1.0)
+	_add_collider(body, Vector3(-0.2, 1.35, 0), Vector3(1.1, 2.7, 5.6))
+	var mi := MeshInstance3D.new(); mi.name = "ShelterMesh"; mi.mesh = _commit_and_save_mesh(b, "bus_shelter"); root.add_child(mi)
+	_save_scene(root, SCENE_PROP_DIR + "bus_shelter.tscn")
+
+
+func _build_park_bench() -> void:
+	var b := {}
+	var root := Node3D.new(); root.name = "ParkBench"
+	var body := StaticBody3D.new(); body.name = "BenchCollision"; root.add_child(body)
+	_add_box(b, "mat_wood_teak", Vector3(0, 0.46, 0), Vector3(0.52, 0.06, 1.85), 1.0)
+	_add_box(b, "mat_wood_teak", Vector3(-0.22, 0.78, 0), Vector3(0.06, 0.44, 1.85), 1.0)
+	for bz in [-0.75, 0.75]:
+		_add_box(b, "mat_metal_dark", Vector3(0, 0.23, bz), Vector3(0.50, 0.46, 0.06), 1.0)
+	_add_collider(body, Vector3(0, 0.45, 0), Vector3(0.60, 0.90, 1.90))
+	var mi := MeshInstance3D.new(); mi.name = "BenchMesh"; mi.mesh = _commit_and_save_mesh(b, "park_bench"); root.add_child(mi)
+	_save_scene(root, SCENE_PROP_DIR + "park_bench.tscn")
+
+
+func _build_clocktower() -> void:
+	var b := {}
+	var root := Node3D.new(); root.name = "CivicClockTower"
+	var body := StaticBody3D.new(); body.name = "TowerCollision"; root.add_child(body)
+	# Stepped granite plinth
+	_add_box(b, "mat_granite_dark", Vector3(0, 0.35, 0), Vector3(5.6, 0.70, 5.6), 2.0)
+	_add_box(b, "mat_sandstone", Vector3(0, 1.0, 0), Vector3(4.8, 0.60, 4.8), 2.0)
+	# Heritage brick + sandstone shaft (height 14m)
+	_add_box(b, "mat_brick_heritage", Vector3(0, 8.3, 0), Vector3(3.8, 14.0, 3.8), 2.2)
+	for cy in [4.5, 9.0, 13.5]:
+		_add_box(b, "mat_sandstone", Vector3(0, cy, 0), Vector3(4.15, 0.32, 4.15), 2.0)
+	# Clock face housing (15.3m to 18.8m)
+	_add_box(b, "mat_sandstone", Vector3(0, 17.0, 0), Vector3(4.2, 3.6, 4.2), 2.0)
+	# 4 illuminated clock dials
+	_add_box(b, "mat_interior_warm_lit", Vector3(2.12, 17.1, 0), Vector3(0.05, 1.8, 1.8), 1.0)
+	_add_box(b, "mat_interior_warm_lit", Vector3(-2.12, 17.1, 0), Vector3(0.05, 1.8, 1.8), 1.0)
+	_add_box(b, "mat_interior_warm_lit", Vector3(0, 17.1, 2.12), Vector3(1.8, 1.8, 0.05), 1.0)
+	_add_box(b, "mat_interior_warm_lit", Vector3(0, 17.1, -2.12), Vector3(1.8, 1.8, 0.05), 1.0)
+	# Cupola spire & red beacon
+	_add_box(b, "mat_metal_dark", Vector3(0, 19.3, 0), Vector3(3.2, 1.0, 3.2), 1.5)
+	_add_tapered_cylinder(b, "mat_metal_dark", Vector3(0, 19.8, 0), Vector3(0, 22.8, 0), 1.2, 0.08, 10)
+	_add_box(b, "mat_beacon_red", Vector3(0, 22.9, 0), Vector3(0.22, 0.28, 0.22), 1.0)
+	_add_collider(body, Vector3(0, 9.5, 0), Vector3(4.8, 19.0, 4.8))
+	var mi := MeshInstance3D.new(); mi.name = "ClockTowerMesh"; mi.mesh = _commit_and_save_mesh(b, "civic_clocktower"); root.add_child(mi)
+	_save_scene(root, SCENE_PROP_DIR + "civic_clocktower.tscn")
+
+
+# =============================================================================
+# 3. REUSABLE ARCHITECTURAL FACADE BUILDER FOR DISTRICT BUILDINGS
+# =============================================================================
+
+func _add_recessed_window_bay(
+	b: Dictionary, front_x: float, dir: float, cz: float, bay_w: float,
+	floor_y: float, floor_h: float, win_w: float, win_h: float, sill_h: float,
+	recess_d: float, wall_mat: String, trim_mat: String, interior_mat: String,
+	has_chhajja: bool = true
+) -> void:
+	var pier_w := (bay_w - win_w) * 0.5
+	if pier_w > 0.05:
+		_add_box(b, wall_mat, Vector3(front_x - dir * recess_d * 0.5, floor_y + floor_h * 0.5, cz - bay_w * 0.5 + pier_w * 0.5), Vector3(recess_d, floor_h, pier_w), 2.5)
+		_add_box(b, wall_mat, Vector3(front_x - dir * recess_d * 0.5, floor_y + floor_h * 0.5, cz + bay_w * 0.5 - pier_w * 0.5), Vector3(recess_d, floor_h, pier_w), 2.5)
+	if sill_h > 0.05:
+		_add_box(b, wall_mat, Vector3(front_x - dir * recess_d * 0.5, floor_y + sill_h * 0.5, cz), Vector3(recess_d, sill_h, win_w), 2.5)
+	var header_h := floor_h - sill_h - win_h
+	if header_h > 0.05:
+		_add_box(b, wall_mat, Vector3(front_x - dir * recess_d * 0.5, floor_y + sill_h + win_h + header_h * 0.5, cz), Vector3(recess_d, header_h, win_w), 2.5)
+
+	var win_cy := floor_y + sill_h + win_h * 0.5
+	_add_box(b, interior_mat, Vector3(front_x - dir * (recess_d + 0.06), win_cy, cz), Vector3(0.08, win_h, win_w), 1.5)
+	_add_box(b, "mat_glass_reflective", Vector3(front_x - dir * (recess_d - 0.06), win_cy, cz), Vector3(0.03, win_h - 0.06, win_w - 0.06), 1.5)
+	_add_box(b, trim_mat, Vector3(front_x - dir * (recess_d - 0.10), win_cy, cz - win_w * 0.5 + 0.03), Vector3(0.08, win_h, 0.06), 1.0)
+	_add_box(b, trim_mat, Vector3(front_x - dir * (recess_d - 0.10), win_cy, cz + win_w * 0.5 - 0.03), Vector3(0.08, win_h, 0.06), 1.0)
+	_add_box(b, trim_mat, Vector3(front_x - dir * (recess_d - 0.10), win_cy, cz), Vector3(0.07, win_h, 0.05), 1.0)
+	_add_box(b, "mat_sandstone", Vector3(front_x + dir * 0.05, floor_y + sill_h + 0.03, cz), Vector3(0.24, 0.08, win_w + 0.18), 1.5)
+	if has_chhajja:
+		var ch_y := floor_y + sill_h + win_h + 0.08
+		_add_box(b, "mat_concrete_curb", Vector3(front_x + dir * 0.28, ch_y, cz), Vector3(0.56, 0.08, win_w + 0.30), 1.5)
+
+
+func _add_balcony(b: Dictionary, front_x: float, dir: float, cz: float, width_z: float, floor_y: float, proj_x: float = 0.85) -> void:
+	var slab_cx := front_x + dir * (proj_x * 0.5)
+	_add_box(b, "mat_concrete_curb", Vector3(slab_cx, floor_y + 0.08, cz), Vector3(proj_x, 0.16, width_z), 1.5)
+	var rail_x := front_x + dir * (proj_x - 0.05)
+	var rail_top_y := floor_y + 1.04
+	_add_box(b, "mat_metal_dark", Vector3(rail_x, rail_top_y, cz), Vector3(0.06, 0.05, width_z), 1.0)
+	_add_box(b, "mat_metal_dark", Vector3(slab_cx, rail_top_y, cz - width_z * 0.5 + 0.03), Vector3(proj_x, 0.05, 0.05), 1.0)
+	_add_box(b, "mat_metal_dark", Vector3(slab_cx, rail_top_y, cz + width_z * 0.5 - 0.03), Vector3(proj_x, 0.05, 0.05), 1.0)
+	var count := int(width_z / 0.24)
+	for i in range(count + 1):
+		var pz := cz - width_z * 0.5 + 0.06 + float(i) * (width_z - 0.12) / float(maxi(count, 1))
+		_add_box(b, "mat_metal_dark", Vector3(rail_x, floor_y + 0.59, pz), Vector3(0.03, 0.82, 0.03), 1.0)
+
+
+func _add_ac_unit(b: Dictionary, front_x: float, dir: float, y: float, cz: float) -> void:
+	var ax := front_x + dir * 0.20
+	_add_box(b, "mat_ac_white", Vector3(ax, y, cz), Vector3(0.32, 0.52, 0.78), 1.0)
+	_add_box(b, "mat_metal_dark", Vector3(ax + dir * 0.165, y, cz - 0.14), Vector3(0.02, 0.36, 0.36), 1.0)
+	_add_box(b, "mat_metal_dark", Vector3(ax, y - 0.28, cz - 0.28), Vector3(0.36, 0.04, 0.04), 1.0)
+	_add_box(b, "mat_metal_dark", Vector3(ax, y - 0.28, cz + 0.28), Vector3(0.36, 0.04, 0.04), 1.0)
+
+
+func _add_corner_returns(b: Dictionary, x_center: float, width_x: float, z_side: float, floors: int, start_y: float, floor_h: float, trim_mat: String, is_cool: bool) -> void:
+	for f in range(floors):
+		var fy := start_y + float(f) * floor_h
+		_add_box(b, "mat_sandstone", Vector3(x_center, fy + 0.10, z_side), Vector3(width_x + 0.1, 0.16, 0.14), 2.0)
+		for wx in [x_center - width_x * 0.24, x_center + width_x * 0.24]:
+			var lit := ((f + int(absf(wx))) % 2 == 0)
+			var imat := ("mat_interior_cool_lit" if is_cool else "mat_interior_warm_lit") if lit else "mat_interior_dark"
+			_add_box(b, trim_mat, Vector3(wx, fy + floor_h * 0.54, z_side), Vector3(2.1, 1.75, 0.08), 1.0)
+			_add_box(b, imat, Vector3(wx, fy + floor_h * 0.54, z_side + (0.02 if z_side > 0 else -0.02)), Vector3(1.9, 1.55, 0.04), 1.0)
+
+
+## Generic mixed-use shophouse / commercial building builder facing +X (origin X=0, width 20m, depth 12m).
+func _build_mixed_building(
+	scene_name: String, mesh_name: String, wall_mat: String,
+	floors: int, floor_h: float, sign_mat: String,
+	awning_mat: String, has_balconies: bool, is_cool_upper: bool,
+	has_shutter_south: bool, has_tanks: bool, is_brick_trim: bool = false
+) -> void:
+	var b := {}
+	var root := Node3D.new(); root.name = scene_name
+	var body := StaticBody3D.new(); body.name = "BuildingCollision"; root.add_child(body)
+	var gf_h := 4.1
+	var total_h := gf_h + float(floors) * floor_h
+	var depth := 12.0
+	var width := 20.0
+
+	_add_box(b, wall_mat, Vector3(-6.8, gf_h * 0.5, 0), Vector3(10.4, gf_h, width), 2.8)
+	_add_box(b, wall_mat, Vector3(-6.2, gf_h + float(floors) * floor_h * 0.5, 0), Vector3(11.2, float(floors) * floor_h, width), 2.8)
+	_add_collider(body, Vector3(-6.0, total_h * 0.5, 0), Vector3(depth, total_h, width))
+
+	# Ground Floor Shopfronts
+	_add_box(b, "mat_granite_dark", Vector3(-0.35, 0.10, 0), Vector3(1.3, 0.20, width), 2.0)
+	for cz in [-9.4, 0.0, 9.4]:
+		_add_box(b, "mat_granite_dark" if not is_brick_trim else "mat_sandstone", Vector3(-0.35, gf_h * 0.5, cz), Vector3(0.70, gf_h, 1.2), 2.0)
+	_add_box(b, wall_mat, Vector3(-0.35, gf_h - 0.35, 0), Vector3(0.70, 0.70, width), 2.5)
+
+	# North Shop Bay
+	_add_box(b, "mat_interior_warm_lit", Vector3(-1.4, gf_h - 1.1, -4.7), Vector3(0.8, 0.12, 7.6), 1.5)
+	_add_box(b, "mat_glass_shopfront", Vector3(-0.72, 1.75, -4.7), Vector3(0.04, 3.10, 8.2), 1.5)
+	_add_box(b, "mat_metal_steel", Vector3(-0.68, 1.75, -6.2), Vector3(0.08, 3.10, 0.07), 1.0)
+	_add_box(b, "mat_metal_steel", Vector3(-0.68, 1.75, -3.4), Vector3(0.08, 3.10, 0.07), 1.0)
+	if awning_mat != "":
+		for s in range(7):
+			var frac := float(s) / 6.0
+			_add_box(b, awning_mat, Vector3(0.05 + frac * 1.35, 3.0 - frac * 0.38, -4.7), Vector3(0.24, 0.05, 8.2), 1.2)
+	_add_box(b, "mat_metal_dark", Vector3(0.06, gf_h - 0.32, -4.7), Vector3(0.18, 1.06, 6.2), 1.0)
+	_add_sign_quad_x(b, sign_mat, Vector3(0.16, gf_h - 0.32, -4.7), 6.0, 0.96, 1.0)
+
+	# South Shop Bay
+	_add_box(b, "mat_interior_warm_lit", Vector3(-1.4, gf_h - 1.1, 4.7), Vector3(0.8, 0.12, 7.6), 1.5)
+	_add_box(b, "mat_glass_shopfront", Vector3(-0.72, 1.75, 4.7), Vector3(0.04, 3.10, 8.2), 1.5)
+	if has_shutter_south:
+		_add_box(b, "mat_shutter_steel", Vector3(-0.56, 2.55, 4.7), Vector3(0.08, 1.55, 8.1), 1.4)
+
+	# Upper Floors
+	var bay_z := [-7.5, -2.5, 2.5, 7.5]
+	var trim := "mat_wood_teak" if is_brick_trim else "mat_metal_dark"
+	for f in range(floors):
+		var fy := gf_h + float(f) * floor_h
+		_add_box(b, "mat_sandstone", Vector3(0.02, fy + 0.08, 0), Vector3(0.16, 0.16, width + 0.1), 2.0)
+		for bi in range(4):
+			var bz: float = bay_z[bi]
+			var lit := ((f + bi) % 2 == 0)
+			var imat := ("mat_interior_cool_lit" if is_cool_upper else "mat_interior_warm_lit") if lit else "mat_interior_dark"
+			_add_recessed_window_bay(b, 0.0, 1.0, bz, 5.0, fy, floor_h, 2.3, 1.85, 0.80, 0.38, wall_mat, trim, imat, not is_brick_trim)
+			if has_balconies and ((bi == 1 and f % 2 == 0) or (bi == 2 and f % 2 == 1)):
+				_add_balcony(b, 0.0, 1.0, bz, 4.0, fy, 0.85)
+			if f == 1 and bi == 3:
+				_add_box(b, "mat_ac_white", Vector3(0.20, fy + 1.3, bz + 1.6), Vector3(0.32, 0.50, 0.74), 1.0)
+
+	# Return windows on both gables so corners look finished from cross-streets
+	_add_corner_returns(b, -6.0, 11.2, -10.02, floors, gf_h, floor_h, trim, is_cool_upper)
+	_add_corner_returns(b, -6.0, 11.2, 10.02, floors, gf_h, floor_h, trim, is_cool_upper)
+
+	# Rooftop Parapet & Sintex Tanks
+	_add_box(b, wall_mat, Vector3(-0.18, total_h + 0.5, 0), Vector3(0.36, 1.0, width), 2.5)
+	_add_box(b, "mat_sandstone", Vector3(-0.18, total_h + 1.04, 0), Vector3(0.44, 0.10, width + 0.1), 2.0)
+	_add_box(b, wall_mat, Vector3(-11.82, total_h + 0.5, 0), Vector3(0.36, 1.0, width), 2.5)
+	_add_box(b, wall_mat, Vector3(-6.0, total_h + 0.5, -9.82), Vector3(11.4, 1.0, 0.36), 2.5)
+	_add_box(b, wall_mat, Vector3(-6.0, total_h + 0.5, 9.82), Vector3(11.4, 1.0, 0.36), 2.5)
+	_add_box(b, wall_mat, Vector3(-5.5, total_h + 1.25, -3.5), Vector3(3.4, 2.5, 4.0), 2.5)
+	if has_tanks:
+		_add_tapered_cylinder(b, "mat_tank_black", Vector3(-4.2, total_h, 4.0), Vector3(-4.2, total_h + 1.5, 4.0), 0.72, 0.72, 12)
+		_add_tapered_cylinder(b, "mat_tank_black", Vector3(-4.2, total_h, 5.8), Vector3(-4.2, total_h + 1.5, 5.8), 0.72, 0.72, 12)
+
+	var mi := MeshInstance3D.new(); mi.name = "BuildingMesh"; mi.mesh = _commit_and_save_mesh(b, mesh_name); root.add_child(mi)
+	_save_scene(root, SCENE_BLDG_DIR + scene_name + ".tscn")
+
+
+func _build_comm_cafe() -> void:
+	_build_mixed_building("building_comm_cafe", "building_comm_cafe", "mat_plaster_cream", 3, 3.2,
+		"mat_sign_spice_cafe", "mat_awning_blue", true, false, false, true)
+
+func _build_comm_medical() -> void:
+	_build_mixed_building("building_comm_medical", "building_comm_medical", "mat_plaster_slate", 2, 3.3,
+		"mat_sign_shanti_medical", "", false, true, true, true)
+
+func _build_comm_hardware() -> void:
+	_build_mixed_building("building_comm_hardware", "building_comm_hardware", "mat_plaster_ochre", 3, 3.2,
+		"mat_sign_metro_hardware", "mat_awning_striped", true, false, true, true)
+
+func _build_mkt_textiles() -> void:
+	_build_mixed_building("building_mkt_textiles", "building_mkt_textiles", "mat_brick_heritage", 2, 3.3,
+		"mat_sign_bazaar_textiles", "mat_awning_green", false, false, true, true, true)
+
+
+## Residential Housing Society Apartment Block (18m wide x 11m deep, origin X=0 facing +X)
+func _build_res_society(scene_name: String, wall_mat: String, floors: int) -> void:
+	var b := {}
+	var root := Node3D.new(); root.name = scene_name
+	var body := StaticBody3D.new(); body.name = "BuildingCollision"; root.add_child(body)
+	var gf_h := 3.6
+	var floor_h := 3.1
+	var width := 18.0
+	var depth := 11.0
+	var total_h := gf_h + float(floors) * floor_h
+
+	# Grounded society boundary plinth & stilt lobby core
+	_add_box(b, "mat_granite_dark", Vector3(-0.35, 0.12, 0), Vector3(1.2, 0.24, width), 2.0)
+	_add_box(b, wall_mat, Vector3(-5.8, gf_h * 0.5, 0), Vector3(10.0, gf_h, width), 2.8)
+	_add_box(b, wall_mat, Vector3(-5.65, gf_h + float(floors) * floor_h * 0.5, 0), Vector3(10.3, float(floors) * floor_h, width), 2.8)
+	_add_collider(body, Vector3(-5.5, total_h * 0.5, 0), Vector3(depth, total_h, width))
+
+	# Ground-floor society entrance lobby + grille vents
+	for cz in [-8.4, -3.0, 3.0, 8.4]:
+		_add_box(b, "mat_sandstone", Vector3(-0.35, gf_h * 0.5, cz), Vector3(0.7, gf_h, 1.0), 2.0)
+	_add_box(b, "mat_interior_warm_lit", Vector3(-1.2, 2.75, 0), Vector3(0.6, 0.12, 4.4), 1.5)
+	_add_box(b, "mat_glass_shopfront", Vector3(-0.65, 1.55, 0), Vector3(0.04, 2.7, 4.8), 1.5)
+	_add_box(b, "mat_metal_dark", Vector3(-0.55, 1.55, -5.7), Vector3(0.06, 2.4, 4.2), 1.0)
+	_add_box(b, "mat_metal_dark", Vector3(-0.55, 1.55, 5.7), Vector3(0.06, 2.4, 4.2), 1.0)
+
+	# Upper residential floors with balconies, chhajjas & AC units
+	for f in range(floors):
+		var fy := gf_h + float(f) * floor_h
+		_add_box(b, "mat_sandstone", Vector3(0.02, fy + 0.08, 0), Vector3(0.16, 0.16, width + 0.1), 2.0)
+		for bi in range(3):
+			var bz := -6.0 + float(bi) * 6.0
+			var lit := ((f + bi) % 2 == 1)
+			_add_recessed_window_bay(b, 0.0, 1.0, bz, 6.0, fy, floor_h, 2.4, 1.80, 0.78, 0.36,
+				wall_mat, "mat_metal_dark", "mat_interior_warm_lit" if lit else "mat_interior_dark", true)
+			if bi != 1:
+				_add_balcony(b, 0.0, 1.0, bz, 3.8, fy, 0.90)
+			if (f + bi) % 2 == 0:
+				_add_ac_unit(b, 0.0, 1.0, fy + 1.25, bz + 1.6)
+
+	_add_corner_returns(b, -5.5, 10.2, -9.02, floors, gf_h, floor_h, "mat_metal_dark", false)
+	_add_corner_returns(b, -5.5, 10.2, 9.02, floors, gf_h, floor_h, "mat_metal_dark", false)
+
+	# Rooftop parapet & Sintex tanks
+	_add_box(b, wall_mat, Vector3(-0.18, total_h + 0.5, 0), Vector3(0.36, 1.0, width), 2.5)
+	_add_box(b, "mat_sandstone", Vector3(-0.18, total_h + 1.04, 0), Vector3(0.44, 0.10, width + 0.1), 2.0)
+	_add_box(b, wall_mat, Vector3(-10.82, total_h + 0.5, 0), Vector3(0.36, 1.0, width), 2.5)
+	_add_box(b, wall_mat, Vector3(-5.5, total_h + 0.5, -8.82), Vector3(10.4, 1.0, 0.36), 2.5)
+	_add_box(b, wall_mat, Vector3(-5.5, total_h + 0.5, 8.82), Vector3(10.4, 1.0, 0.36), 2.5)
+	_add_tapered_cylinder(b, "mat_tank_black", Vector3(-4.0, total_h, -4.0), Vector3(-4.0, total_h + 1.5, -4.0), 0.72, 0.72, 12)
+	_add_tapered_cylinder(b, "mat_tank_black", Vector3(-4.0, total_h, 4.0), Vector3(-4.0, total_h + 1.5, 4.0), 0.72, 0.72, 12)
+
+	var mi := MeshInstance3D.new(); mi.name = "BuildingMesh"; mi.mesh = _commit_and_save_mesh(b, scene_name); root.add_child(mi)
+	_save_scene(root, SCENE_BLDG_DIR + scene_name + ".tscn")
+
+
+func _build_res_society_a() -> void:
+	_build_res_society("building_res_society_a", "mat_plaster_terra", 3)
+
+func _build_res_society_b() -> void:
+	_build_res_society("building_res_society_b", "mat_plaster_cream", 4)
+
+
+## Corporate High-Rise Tower (20m wide x 13m deep, origin X=0 facing +X)
+func _build_corp_tower(scene_name: String, frame_mat: String, sign_mat: String, floors: int, has_mast: bool) -> void:
+	var b := {}
+	var root := Node3D.new(); root.name = scene_name
+	var body := StaticBody3D.new(); body.name = "BuildingCollision"; root.add_child(body)
+	var gf_h := 4.8
+	var floor_h := 3.4
+	var width := 20.0
+	var depth := 13.0
+	var total_h := gf_h + float(floors) * floor_h
+
+	_add_box(b, frame_mat, Vector3(-7.0, gf_h * 0.5, 0), Vector3(12.0, gf_h, width), 3.0)
+	_add_box(b, frame_mat, Vector3(-6.75, gf_h + float(floors) * floor_h * 0.5, 0), Vector3(12.5, float(floors) * floor_h, width), 3.0)
+	_add_collider(body, Vector3(-6.5, total_h * 0.5, 0), Vector3(depth, total_h, width))
+
+	# Double-height granite atrium lobby
+	_add_box(b, "mat_granite_dark", Vector3(-0.45, 0.12, 0), Vector3(1.5, 0.24, width), 2.0)
+	for cz in [-9.2, -3.2, 3.2, 9.2]:
+		_add_box(b, "mat_granite_dark", Vector3(-0.42, gf_h * 0.5, cz), Vector3(0.84, gf_h, 1.3), 2.0)
+	_add_box(b, "mat_granite_dark", Vector3(-0.42, gf_h - 0.45, 0), Vector3(0.84, 0.90, width), 2.0)
+	_add_box(b, "mat_interior_cool_lit", Vector3(-1.55, gf_h - 1.1, 0), Vector3(0.9, 0.14, 16.5), 1.5)
+	_add_box(b, "mat_glass_shopfront", Vector3(-0.85, 2.0, 0), Vector3(0.04, 3.6, 17.2), 1.5)
+	_add_box(b, "mat_metal_dark", Vector3(0.08, gf_h - 0.42, 0), Vector3(0.18, 1.15, 6.8), 1.0)
+	_add_sign_quad_x(b, sign_mat, Vector3(0.18, gf_h - 0.42, 0), 6.6, 1.05, 1.0)
+
+	var bay_z := [-7.5, -2.5, 2.5, 7.5]
+	for f in range(floors):
+		var fy := gf_h + float(f) * floor_h
+		_add_box(b, "mat_granite_dark", Vector3(-0.08, fy + 0.30, 0), Vector3(0.42, 0.60, width + 0.1), 2.5)
+		for bi in range(4):
+			var bz: float = bay_z[bi]
+			var lit := ((f * 3 + bi) % 2 == 0)
+			_add_recessed_window_bay(b, 0.0, 1.0, bz, 5.0, fy, floor_h, 3.6, 2.2, 0.60, 0.42,
+				frame_mat, "mat_metal_dark", "mat_interior_cool_lit" if lit else "mat_interior_dark", false)
+		for fz in [-10.0, -5.0, 0.0, 5.0, 10.0]:
+			_add_box(b, "mat_metal_dark", Vector3(0.18, fy + floor_h * 0.5, fz), Vector3(0.36, floor_h, 0.14), 1.0)
+
+	_add_corner_returns(b, -6.5, 12.2, -10.04, floors, gf_h, floor_h, "mat_metal_dark", true)
+	_add_corner_returns(b, -6.5, 12.2, 10.04, floors, gf_h, floor_h, "mat_metal_dark", true)
+
+	# Roof + Penthouse + Aviation Beacon
+	_add_box(b, frame_mat, Vector3(-0.20, total_h + 0.55, 0), Vector3(0.40, 1.1, width), 2.5)
+	_add_box(b, "mat_metal_dark", Vector3(-6.5, total_h + 1.3, 0), Vector3(5.6, 2.6, 8.8), 2.0)
+	if has_mast:
+		_add_tapered_cylinder(b, "mat_metal_steel", Vector3(-6.5, total_h + 2.6, 0), Vector3(-6.5, total_h + 7.2, 0), 0.10, 0.04, 8)
+		_add_box(b, "mat_beacon_red", Vector3(-6.5, total_h + 7.3, 0), Vector3(0.20, 0.24, 0.20), 1.0)
+
+	var mi := MeshInstance3D.new(); mi.name = "BuildingMesh"; mi.mesh = _commit_and_save_mesh(b, scene_name); root.add_child(mi)
+	_save_scene(root, SCENE_BLDG_DIR + scene_name + ".tscn")
+
+
+func _build_corp_fincorp() -> void:
+	_build_corp_tower("building_corp_fincorp", "mat_plaster_slate", "mat_sign_nexus_fincorp", 6, true)
+
+func _build_corp_infotech() -> void:
+	_build_corp_tower("building_corp_infotech", "mat_sandstone", "mat_sign_indra_infotech", 5, false)
+
+
+## Civic Municipal Hall (22m wide x 13m deep, sandstone colonnade, facing +X)
+func _build_civic_hall() -> void:
+	var b := {}
+	var root := Node3D.new(); root.name = "building_civic_hall"
+	var body := StaticBody3D.new(); body.name = "BuildingCollision"; root.add_child(body)
+	var width := 22.0
+	var depth := 13.0
+	var gf_h := 4.8
+	var fl_h := 3.6
+	var total_h := gf_h + 2.0 * fl_h
+
+	_add_box(b, "mat_granite_dark", Vector3(-0.5, 0.15, 0), Vector3(2.2, 0.30, width), 2.0)
+	_add_box(b, "mat_sandstone", Vector3(-6.8, total_h * 0.5, 0), Vector3(11.8, total_h, width), 2.8)
+	_add_collider(body, Vector3(-6.5, total_h * 0.5, 0), Vector3(depth, total_h, width))
+
+	# Grand Sandstone Portico Columns
+	for cz in [-9.6, -4.8, 0.0, 4.8, 9.6]:
+		_add_tapered_cylinder(b, "mat_sandstone", Vector3(0.1, 0.30, cz), Vector3(0.1, gf_h, cz), 0.36, 0.32, 12)
+	_add_box(b, "mat_sandstone", Vector3(-0.2, gf_h - 0.35, 0), Vector3(1.5, 0.70, width + 0.2), 2.0)
+	_add_box(b, "mat_interior_warm_lit", Vector3(-1.3, 3.2, 0), Vector3(0.8, 0.12, 14.0), 1.5)
+	_add_box(b, "mat_glass_shopfront", Vector3(-0.85, 2.0, 0), Vector3(0.04, 3.6, 15.0), 1.5)
+	_add_box(b, "mat_metal_dark", Vector3(0.55, gf_h - 0.32, 0), Vector3(0.18, 1.15, 7.2), 1.0)
+	_add_sign_quad_x(b, "mat_sign_civic_hall", Vector3(0.65, gf_h - 0.32, 0), 7.0, 1.05, 1.0)
+
+	for f in range(2):
+		var fy := gf_h + float(f) * fl_h
+		_add_box(b, "mat_sandstone", Vector3(0.05, fy + 0.12, 0), Vector3(0.24, 0.24, width + 0.2), 2.0)
+		for bi in range(4):
+			var bz := -7.5 + float(bi) * 5.0
+			_add_recessed_window_bay(b, -0.4, 1.0, bz, 5.0, fy, fl_h, 2.2, 2.2, 0.72, 0.45,
+				"mat_sandstone", "mat_wood_teak", "mat_interior_warm_lit" if f == 0 else "mat_interior_dark", false)
+
+	_add_box(b, "mat_sandstone", Vector3(-0.35, total_h + 0.65, 0), Vector3(0.55, 1.3, width + 0.2), 2.0)
+	var mi := MeshInstance3D.new(); mi.name = "BuildingMesh"; mi.mesh = _commit_and_save_mesh(b, "building_civic_hall"); root.add_child(mi)
+	_save_scene(root, SCENE_BLDG_DIR + "building_civic_hall.tscn")
+
+
+## Rear Avenue Facade Wing for Hero Street Buildings (finished 360-degree block appearance)
+func _build_hero_rear_wing() -> void:
+	var b := {}
+	var root := Node3D.new(); root.name = "HeroRearWing"
+	var body := StaticBody3D.new(); body.name = "RearCollision"; root.add_child(body)
+	var width := 44.0
+	var depth := 3.0
+	var h := 10.6
+	_add_box(b, "mat_plaster_cream", Vector3(-1.5, h * 0.5, 0), Vector3(depth, h, width), 3.0)
+	_add_collider(body, Vector3(-1.5, h * 0.5, 0), Vector3(depth, h, width))
+	_add_box(b, "mat_granite_dark", Vector3(-0.15, 0.15, 0), Vector3(0.5, 0.30, width), 2.0)
+	for f in range(2):
+		var fy := 3.6 + float(f) * 3.3
+		_add_box(b, "mat_sandstone", Vector3(0.05, fy + 0.08, 0), Vector3(0.16, 0.16, width + 0.1), 2.0)
+		for i in range(-4, 5):
+			var wz := float(i) * 4.8
+			_add_box(b, "mat_metal_dark", Vector3(0.02, fy + 1.75, wz), Vector3(0.08, 1.65, 2.0), 1.0)
+			_add_box(b, "mat_interior_warm_lit" if (f + i) % 3 == 0 else "mat_interior_dark", Vector3(0.04, fy + 1.75, wz), Vector3(0.04, 1.45, 1.8), 1.0)
+	for sz in [-14.0, 14.0]:
+		_add_box(b, "mat_shutter_steel", Vector3(0.02, 1.5, sz), Vector3(0.08, 2.7, 3.6), 1.4)
+	var mi := MeshInstance3D.new(); mi.name = "RearMesh"; mi.mesh = _commit_and_save_mesh(b, "hero_rear_wing"); root.add_child(mi)
+	_save_scene(root, SCENE_BLDG_DIR + "hero_rear_wing.tscn")
+
+
+## 48m x 48m Central Civic Park Block (with open gates, lawns, paths, fountain plaza, benches & trees)
+func _build_civic_park_48() -> void:
+	var b := {}
+	var root := Node3D.new(); root.name = "CivicPark48"
+	var body := StaticBody3D.new(); body.name = "ParkCollision"; root.add_child(body)
+
+	# 4 Manicured Lawn Quadrants (each 17m x 17m centered at +-12.5, +-12.5 -> leaving 8m central cross-paths!)
+	for qx: float in [-12.5, 12.5]:
+		for qz: float in [-12.5, 12.5]:
+			_add_box(b, "mat_concrete_curb", Vector3(qx, 0.09, qz), Vector3(17.4, 0.18, 17.4), 2.0)
+			_add_box(b, "mat_grass", Vector3(qx, 0.19, qz), Vector3(16.8, 0.04, 16.8), 2.5)
+	# Central Stepped Stone Plaza & Fountain Plinth at (0, 0)
+	_add_tapered_cylinder(b, "mat_sandstone", Vector3(0, 0.0, 0), Vector3(0, 0.24, 0), 5.6, 5.4, 16)
+	_add_tapered_cylinder(b, "mat_granite_dark", Vector3(0, 0.24, 0), Vector3(0, 0.72, 0), 2.6, 2.5, 16)
+	_add_tapered_cylinder(b, "mat_sandstone", Vector3(0, 0.72, 0), Vector3(0, 1.85, 0), 0.75, 0.45, 12)
+	_add_collider(body, Vector3(0, 0.5, 0), Vector3(5.0, 1.0, 5.0))
+
+	# Low perimeter stone boundary wall (0.7m tall) with 6m wide pedestrian gates on all 4 sides!
+	for sgn: float in [-1.0, 1.0]:
+		for side_offset: float in [-13.5, 13.5]:
+			_add_box(b, "mat_sandstone", Vector3(side_offset, 0.35, sgn * 22.8), Vector3(18.0, 0.70, 0.36), 2.0)
+			_add_collider(body, Vector3(side_offset, 0.35, sgn * 22.8), Vector3(18.0, 0.70, 0.40))
+			_add_box(b, "mat_sandstone", Vector3(sgn * 22.8, 0.35, side_offset), Vector3(0.36, 0.70, 18.0), 2.0)
+			_add_collider(body, Vector3(sgn * 22.8, 0.35, side_offset), Vector3(0.40, 0.70, 18.0))
+		# Entrance gate stone pillars
+		_add_box(b, "mat_sandstone", Vector3(-3.8, 0.95, sgn * 22.8), Vector3(0.65, 1.9, 0.65), 1.5)
+		_add_box(b, "mat_sandstone", Vector3(3.8, 0.95, sgn * 22.8), Vector3(0.65, 1.9, 0.65), 1.5)
+		_add_box(b, "mat_sandstone", Vector3(sgn * 22.8, 0.95, -3.8), Vector3(0.65, 1.9, 0.65), 1.5)
+		_add_box(b, "mat_sandstone", Vector3(sgn * 22.8, 0.95, 3.8), Vector3(0.65, 1.9, 0.65), 1.5)
+
+	var mi := MeshInstance3D.new(); mi.name = "ParkMesh"; mi.mesh = _commit_and_save_mesh(b, "civic_park_48"); root.add_child(mi)
+
+	# Instance shared Urban Trees, Park Benches & Park Lamps cleanly!
+	var tree_scene: PackedScene = load(SCENE_PROP_DIR + "urban_tree.tscn")
+	var bench_scene: PackedScene = load(SCENE_PROP_DIR + "park_bench.tscn")
+	var lamp_scene: PackedScene = load(SCENE_PROP_DIR + "street_lamp.tscn")
+
+	for tpos in [
+		Vector3(-12.5, 0.2, -12.5), Vector3(12.5, 0.2, -12.5),
+		Vector3(-12.5, 0.2, 12.5), Vector3(12.5, 0.2, 12.5),
+		Vector3(-6.8, 0.0, -6.8), Vector3(6.8, 0.0, 6.8)
+	]:
+		var t := tree_scene.instantiate()
+		t.position = tpos
+		root.add_child(t)
+
+	for binfo in [
+		{"pos": Vector3(-5.8, 0.0, -2.5), "ry": 0.0},
+		{"pos": Vector3(5.8, 0.0, 2.5), "ry": PI},
+		{"pos": Vector3(-2.5, 0.0, 5.8), "ry": PI * 0.5},
+		{"pos": Vector3(2.5, 0.0, -5.8), "ry": -PI * 0.5}
+	]:
+		var bn := bench_scene.instantiate()
+		bn.position = binfo["pos"]
+		bn.rotation.y = binfo["ry"]
+		root.add_child(bn)
+
+	for lpos in [Vector3(-4.2, 0.0, -14.0), Vector3(4.2, 0.0, 14.0)]:
+		var lp := lamp_scene.instantiate()
+		lp.position = lpos
+		if lpos.x > 0:
+			lp.rotation.y = PI
+		root.add_child(lp)
+
+	_save_scene(root, SCENE_PROP_DIR + "civic_park_48.tscn")

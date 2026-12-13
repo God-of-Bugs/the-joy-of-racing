@@ -14,11 +14,13 @@ const MIN_MOUSE_SENS_SCALE := 0.4
 const MAX_MOUSE_SENS_SCALE := 2.0
 
 const DEFAULT_FULLSCREEN := false
+const DEFAULT_VSYNC_ENABLED := false
 const DEFAULT_LIGHTING_PRESET := 2 # StreetLightingController.Preset.NIGHT
 
 static var master_volume_db: float = DEFAULT_MASTER_VOLUME_DB
 static var mouse_sens_scale: float = DEFAULT_MOUSE_SENS_SCALE
 static var fullscreen_enabled: bool = DEFAULT_FULLSCREEN
+static var vsync_enabled: bool = DEFAULT_VSYNC_ENABLED
 static var lighting_preset: int = DEFAULT_LIGHTING_PRESET
 static var _loaded: bool = false
 
@@ -39,36 +41,53 @@ static func load_and_apply() -> void:
 	if is_automated_cli():
 		apply_runtime_settings()
 		return
+	load_from_path(SETTINGS_PATH)
 
+
+static func load_from_path(path: String, force_io: bool = false) -> void:
+	if is_automated_cli() and not force_io:
+		apply_runtime_settings()
+		return
 	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) == OK:
+	if cfg.load(path) == OK:
 		master_volume_db = clampf(float(cfg.get_value("audio", "master_volume_db", DEFAULT_MASTER_VOLUME_DB)), MIN_VOLUME_DB, MAX_VOLUME_DB)
 		mouse_sens_scale = clampf(float(cfg.get_value("controls", "mouse_sens_scale", DEFAULT_MOUSE_SENS_SCALE)), MIN_MOUSE_SENS_SCALE, MAX_MOUSE_SENS_SCALE)
 		fullscreen_enabled = bool(cfg.get_value("display", "fullscreen", DEFAULT_FULLSCREEN))
+		vsync_enabled = bool(cfg.get_value("display", "vsync", DEFAULT_VSYNC_ENABLED))
 		lighting_preset = clampi(int(cfg.get_value("world", "lighting_preset", DEFAULT_LIGHTING_PRESET)), 0, 2)
+	_loaded = true
 	apply_runtime_settings()
 
 
 static func save_settings() -> void:
+	save_to_path(SETTINGS_PATH)
+
+
+static func save_to_path(path: String, force_io: bool = false) -> void:
 	apply_runtime_settings()
-	if is_automated_cli():
+	if is_automated_cli() and not force_io:
 		return
 	var cfg := ConfigFile.new()
 	cfg.set_value("audio", "master_volume_db", master_volume_db)
 	cfg.set_value("controls", "mouse_sens_scale", mouse_sens_scale)
 	cfg.set_value("display", "fullscreen", fullscreen_enabled)
+	cfg.set_value("display", "vsync", vsync_enabled)
 	cfg.set_value("world", "lighting_preset", lighting_preset)
-	cfg.save(SETTINGS_PATH)
+	cfg.save(path)
 
 
 static func apply_runtime_settings() -> void:
 	var master_idx := AudioServer.get_bus_index("Master")
 	if master_idx >= 0:
 		AudioServer.set_bus_volume_db(master_idx, clampf(master_volume_db, MIN_VOLUME_DB, MAX_VOLUME_DB))
-	if not is_automated_cli() and DisplayServer.get_name() != "headless":
-		var target_mode := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen_enabled else DisplayServer.WINDOW_MODE_WINDOWED
-		if DisplayServer.window_get_mode() != target_mode:
-			DisplayServer.window_set_mode(target_mode)
+	if DisplayServer.get_name() != "headless":
+		var target_vsync := DisplayServer.VSYNC_ENABLED if vsync_enabled else DisplayServer.VSYNC_DISABLED
+		if DisplayServer.window_get_vsync_mode() != target_vsync:
+			DisplayServer.window_set_vsync_mode(target_vsync)
+		if not is_automated_cli():
+			var target_mode := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen_enabled else DisplayServer.WINDOW_MODE_WINDOWED
+			if DisplayServer.window_get_mode() != target_mode:
+				DisplayServer.window_set_mode(target_mode)
 
 
 static func get_effective_mouse_sens(base_sens: float) -> float:

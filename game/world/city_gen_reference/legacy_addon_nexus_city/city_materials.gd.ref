@@ -1,0 +1,381 @@
+# city_materials.gd
+# Centralized material provider for NEXUS CITY procedural meshes.
+# Implements realistic PBR materials and dynamic Day/Night illumination for Neo-Indian Noir.
+class_name CityMaterials
+extends RefCounted
+
+static var _materials: Dictionary = {}
+static var _current_night_factor: float = 1.0 # Default to night (Phase 1 noir baseline)
+
+static func get_material(mat_type: String) -> StandardMaterial3D:
+	if _materials.has(mat_type):
+		return _materials[mat_type]
+	
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	
+	match mat_type:
+		# -------------------------------------------------------------
+		# ROADS, SIDEWALKS & INFRASTRUCTURE
+		# -------------------------------------------------------------
+		"road_asphalt":
+			# High-quality weathered city asphalt
+			mat.albedo_color = Color(0.12, 0.13, 0.14, 1.0)
+			mat.roughness = 0.42
+			mat.metallic = 0.06
+			
+		"curb_concrete":
+			# Concrete sidewalks, road curbs & storm gutters
+			mat.albedo_color = Color(0.38, 0.39, 0.40, 1.0)
+			mat.roughness = 0.82
+			mat.metallic = 0.02
+			
+		"curb_striped_yellow":
+			# Indian municipal black & yellow safety curb paint (yellow section)
+			mat.albedo_color = Color(0.88, 0.72, 0.18, 1.0)
+			mat.roughness = 0.65
+			mat.metallic = 0.02
+			
+		"curb_striped_black":
+			# Indian municipal black & yellow safety curb paint (black section)
+			mat.albedo_color = Color(0.12, 0.12, 0.12, 1.0)
+			mat.roughness = 0.68
+			mat.metallic = 0.02
+			
+		"sidewalk_paver":
+			# Interlocking stone paver pedestrian walkways
+			mat.albedo_color = Color(0.44, 0.42, 0.38, 1.0)
+			mat.roughness = 0.78
+			mat.metallic = 0.0
+			
+		"road_marking_white":
+			# Aged thermoplastic white lane stripes & pedestrian zebras
+			mat.albedo_color = Color(0.90, 0.90, 0.88, 1.0)
+			mat.roughness = 0.58
+			mat.metallic = 0.0
+			
+		"road_marking_yellow":
+			# Aged yellow median divider lines
+			mat.albedo_color = Color(0.92, 0.74, 0.22, 1.0)
+			mat.roughness = 0.60
+			mat.metallic = 0.0
+			
+		"manhole_iron":
+			# Cast-iron drainage covers & utility manholes
+			mat.albedo_color = Color(0.20, 0.21, 0.22, 1.0)
+			mat.roughness = 0.45
+			mat.metallic = 0.75
+
+		# -------------------------------------------------------------
+		# ARCHITECTURAL STONE & PLASTER (INDIAN METROPOLITAN PALETTE)
+		# -------------------------------------------------------------
+		"plaster_cream":
+			# Classic Indian institutional & residential cream stucco
+			mat.albedo_color = Color(0.76, 0.72, 0.64, 1.0)
+			mat.roughness = 0.86
+			mat.metallic = 0.0
+			
+		"plaster_terracotta":
+			# Traditional terracotta / brick-dust plaster
+			mat.albedo_color = Color(0.66, 0.40, 0.32, 1.0)
+			mat.roughness = 0.84
+			mat.metallic = 0.0
+			
+		"plaster_ochre":
+			# Colonial / classic Indian yellow ochre
+			mat.albedo_color = Color(0.70, 0.58, 0.40, 1.0)
+			mat.roughness = 0.85
+			mat.metallic = 0.0
+			
+		"plaster_teal":
+			# Vintage Indian seafoam / pastel shop facade
+			mat.albedo_color = Color(0.38, 0.52, 0.50, 1.0)
+			mat.roughness = 0.85
+			mat.metallic = 0.0
+			
+		"dark_granite":
+			# Polished dark institutional granite (corporate plinths & towers)
+			mat.albedo_color = Color(0.14, 0.15, 0.17, 1.0)
+			mat.roughness = 0.32
+			mat.metallic = 0.12
+			
+		"sandstone":
+			# Dressed Dholpur / Jodhpur architectural sandstone
+			mat.albedo_color = Color(0.56, 0.50, 0.42, 1.0)
+			mat.roughness = 0.76
+			mat.metallic = 0.0
+
+		# -------------------------------------------------------------
+		# METALS & SERVICE FIXTURES
+		# -------------------------------------------------------------
+		"bronze_trim":
+			# Weathered architectural bronze & window trims
+			mat.albedo_color = Color(0.42, 0.35, 0.22, 1.0)
+			mat.roughness = 0.40
+			mat.metallic = 0.72
+			
+		"metal_steel":
+			# Galvanized structural steel, lampposts, poles & AC brackets
+			mat.albedo_color = Color(0.46, 0.48, 0.50, 1.0)
+			mat.roughness = 0.48
+			mat.metallic = 0.68
+			
+		"metal_shutter":
+			# Corrugated steel rolling shopfront shutters
+			mat.albedo_color = Color(0.40, 0.42, 0.44, 1.0)
+			mat.roughness = 0.52
+			mat.metallic = 0.65
+			
+		"metal_black_grill":
+			# Wrought-iron balcony railings, security grilles & fences
+			mat.albedo_color = Color(0.12, 0.13, 0.14, 1.0)
+			mat.roughness = 0.42
+			mat.metallic = 0.80
+			
+		"rooftop_tank_black":
+			# Sintex-style rooftop cylindrical water tank
+			mat.albedo_color = Color(0.08, 0.09, 0.10, 1.0)
+			mat.roughness = 0.40
+			mat.metallic = 0.05
+			
+		"ac_unit_white":
+			# Split AC outdoor compressor unit body
+			mat.albedo_color = Color(0.82, 0.82, 0.80, 1.0)
+			mat.roughness = 0.55
+			mat.metallic = 0.15
+
+		# -------------------------------------------------------------
+		# COMMERCIAL GLASS & DYNAMIC WINDOWS
+		# -------------------------------------------------------------
+		"commercial_glass":
+			# Curtain wall glass for modern commercial towers
+			mat.albedo_color = Color(0.10, 0.14, 0.18, 1.0)
+			mat.roughness = 0.12
+			mat.metallic = 0.85
+			
+		"window_unlit":
+			# Dark unlit glass windows (reflective)
+			mat.albedo_color = Color(0.08, 0.11, 0.14, 1.0)
+			mat.roughness = 0.18
+			mat.metallic = 0.70
+			
+		"window_warm_lit":
+			# Residential / office interior lit window (dynamic night emission)
+			mat.albedo_color = Color(1.0, 0.88, 0.60, 1.0)
+			mat.roughness = 0.25
+			mat.metallic = 0.10
+			mat.emission_enabled = true
+			mat.emission = Color(1.0, 0.82, 0.48, 1.0)
+			mat.emission_energy_multiplier = 1.35 * _current_night_factor
+			
+		"window_cool_lit":
+			# Modern commercial office fluorescent window
+			mat.albedo_color = Color(0.75, 0.88, 1.0, 1.0)
+			mat.roughness = 0.25
+			mat.metallic = 0.10
+			mat.emission_enabled = true
+			mat.emission = Color(0.65, 0.82, 0.98, 1.0)
+			mat.emission_energy_multiplier = 1.25 * _current_night_factor
+
+		# -------------------------------------------------------------
+		# SIGNAGE & EMISSIVE FIXTURES
+		# -------------------------------------------------------------
+		"amber_lamp":
+			# Sodium vapor streetlight glass luminaire
+			mat.albedo_color = Color(1.0, 0.78, 0.35, 1.0)
+			mat.roughness = 0.20
+			mat.emission_enabled = true
+			mat.emission = Color(1.0, 0.72, 0.30, 1.0)
+			mat.emission_energy_multiplier = 3.2 * _current_night_factor
+			
+		"shop_sign_warm":
+			# Backlit storefront retail sign (warm gold)
+			mat.albedo_color = Color(0.95, 0.82, 0.40, 1.0)
+			mat.roughness = 0.35
+			mat.emission_enabled = true
+			mat.emission = Color(0.95, 0.80, 0.35, 1.0)
+			mat.emission_energy_multiplier = 1.6 * _current_night_factor
+			
+		"shop_sign_cyan":
+			# Backlit medical / pharmacy / optics sign (cyan)
+			mat.albedo_color = Color(0.20, 0.85, 0.90, 1.0)
+			mat.roughness = 0.35
+			mat.emission_enabled = true
+			mat.emission = Color(0.15, 0.80, 0.85, 1.0)
+			mat.emission_energy_multiplier = 1.8 * _current_night_factor
+			
+		"shop_sign_red":
+			# Backlit storefront sign (red)
+			mat.albedo_color = Color(0.90, 0.20, 0.15, 1.0)
+			mat.roughness = 0.35
+			mat.emission_enabled = true
+			mat.emission = Color(0.85, 0.18, 0.12, 1.0)
+			mat.emission_energy_multiplier = 1.6 * _current_night_factor
+			
+		"shop_awning_striped":
+			# Colorful striped storefront fabric awning
+			mat.albedo_color = Color(0.78, 0.28, 0.24, 1.0)
+			mat.roughness = 0.88
+			mat.metallic = 0.0
+			
+		"aviation_beacon":
+			# Rooftop red aviation safety light
+			mat.albedo_color = Color(1.0, 0.10, 0.10, 1.0)
+			mat.emission_enabled = true
+			mat.emission = Color(1.0, 0.08, 0.08, 1.0)
+			mat.emission_energy_multiplier = 3.5 * _current_night_factor
+
+		# -------------------------------------------------------------
+		# CIVIC & ROADWAY SIGNAGE
+		# -------------------------------------------------------------
+		"sign_highway_green":
+			# Indian Highway / PWD green directional sign board
+			mat.albedo_color = Color(0.08, 0.38, 0.20, 1.0)
+			mat.roughness = 0.45
+			mat.metallic = 0.20
+			
+		"sign_metro_blue":
+			# Delhi Metro / Civic transit sign blue
+			mat.albedo_color = Color(0.12, 0.28, 0.58, 1.0)
+			mat.roughness = 0.45
+			mat.metallic = 0.20
+
+		# -------------------------------------------------------------
+		# VEGETATION & PARKS
+		# -------------------------------------------------------------
+		"foliage_green":
+			# Urban Indian shade trees (Neem / Ficus / Ashoka)
+			mat.albedo_color = Color(0.18, 0.28, 0.14, 1.0)
+			mat.roughness = 0.82
+			mat.metallic = 0.0
+			
+		"tree_bark":
+			# Deep textured tree bark
+			mat.albedo_color = Color(0.24, 0.18, 0.14, 1.0)
+			mat.roughness = 0.92
+			mat.metallic = 0.0
+			
+		"park_grass":
+			# Manicured civic park lawn
+			mat.albedo_color = Color(0.16, 0.24, 0.13, 1.0)
+			mat.roughness = 0.88
+			mat.metallic = 0.0
+
+		# -------------------------------------------------------------
+		# PHASE 3: HERO STREET & MODULAR DETAILS
+		# -------------------------------------------------------------
+		"autorickshaw_green":
+			# Indian three-wheeler lower cabin green
+			mat.albedo_color = Color(0.08, 0.44, 0.20, 1.0)
+			mat.roughness = 0.38
+			mat.metallic = 0.15
+
+		"autorickshaw_yellow":
+			# Indian three-wheeler hood/roof canary yellow
+			mat.albedo_color = Color(0.96, 0.78, 0.12, 1.0)
+			mat.roughness = 0.40
+			mat.metallic = 0.10
+
+		"tactile_paving":
+			# High-visibility yellow textured pedestrian tactile pavers
+			mat.albedo_color = Color(0.92, 0.74, 0.14, 1.0)
+			mat.roughness = 0.72
+			mat.metallic = 0.0
+
+		"police_tape":
+			# High-contrast police cordon tape (yellow with black hazard borders)
+			mat.albedo_color = Color(0.96, 0.84, 0.10, 1.0)
+			mat.roughness = 0.50
+			mat.metallic = 0.05
+			mat.emission_enabled = true
+			mat.emission = Color(0.92, 0.78, 0.10, 1.0)
+			mat.emission_energy_multiplier = 0.4 * _current_night_factor
+
+		"heritage_brick":
+			# Weathered colonial / heritage burnt red clay brick
+			mat.albedo_color = Color(0.58, 0.26, 0.18, 1.0)
+			mat.roughness = 0.88
+			mat.metallic = 0.0
+
+		"polished_marble":
+			# Polished white/gray commercial bank marble
+			mat.albedo_color = Color(0.86, 0.87, 0.89, 1.0)
+			mat.roughness = 0.22
+			mat.metallic = 0.12
+
+		"neon_green":
+			# Backlit pharmacy / clinic cross sign (vibrant neon emerald)
+			mat.albedo_color = Color(0.15, 0.95, 0.35, 1.0)
+			mat.roughness = 0.30
+			mat.emission_enabled = true
+			mat.emission = Color(0.12, 0.92, 0.32, 1.0)
+			mat.emission_energy_multiplier = 2.0 * _current_night_factor
+
+		"wood_weathered":
+			# Weathered timber for tea stalls, kiosks and crates
+			mat.albedo_color = Color(0.38, 0.28, 0.20, 1.0)
+			mat.roughness = 0.90
+			mat.metallic = 0.0
+
+		"fire_hydrant_red":
+			# Cast iron emergency fire hydrant red
+			mat.albedo_color = Color(0.78, 0.14, 0.12, 1.0)
+			mat.roughness = 0.42
+			mat.metallic = 0.35
+			
+		_:
+			mat.albedo_color = Color(0.35, 0.35, 0.35, 1.0)
+			mat.roughness = 0.5
+	
+	_materials[mat_type] = mat
+	return mat
+
+## Smoothly updates all emissive materials based on time-of-day night factor (0.0 = day, 1.0 = night).
+## Runs instantly across all chunks with zero geometry recreation.
+static func set_night_factor(night_factor: float) -> void:
+	_current_night_factor = clampf(night_factor, 0.0, 1.0)
+	
+	if _materials.has("amber_lamp"):
+		var m: StandardMaterial3D = _materials["amber_lamp"]
+		m.emission_energy_multiplier = 3.2 * _current_night_factor
+		
+	if _materials.has("window_warm_lit"):
+		var m: StandardMaterial3D = _materials["window_warm_lit"]
+		m.emission_energy_multiplier = 1.35 * _current_night_factor
+		if _current_night_factor < 0.2:
+			m.albedo_color = Color(0.18, 0.22, 0.26, 1.0) # Reflective blue day glass
+		else:
+			m.albedo_color = Color(1.0, 0.88, 0.60, 1.0) # Warm indoor illumination
+			
+	if _materials.has("window_cool_lit"):
+		var m: StandardMaterial3D = _materials["window_cool_lit"]
+		m.emission_energy_multiplier = 1.25 * _current_night_factor
+		if _current_night_factor < 0.2:
+			m.albedo_color = Color(0.15, 0.20, 0.25, 1.0)
+		else:
+			m.albedo_color = Color(0.75, 0.88, 1.0, 1.0)
+			
+	if _materials.has("shop_sign_warm"):
+		var m: StandardMaterial3D = _materials["shop_sign_warm"]
+		m.emission_energy_multiplier = lerpf(0.2, 1.6, _current_night_factor)
+		
+	if _materials.has("shop_sign_cyan"):
+		var m: StandardMaterial3D = _materials["shop_sign_cyan"]
+		m.emission_energy_multiplier = lerpf(0.2, 1.8, _current_night_factor)
+		
+	if _materials.has("shop_sign_red"):
+		var m: StandardMaterial3D = _materials["shop_sign_red"]
+		m.emission_energy_multiplier = lerpf(0.2, 1.6, _current_night_factor)
+		
+	if _materials.has("aviation_beacon"):
+		var m: StandardMaterial3D = _materials["aviation_beacon"]
+		m.emission_energy_multiplier = lerpf(0.5, 3.5, _current_night_factor)
+
+	if _materials.has("neon_green"):
+		var m: StandardMaterial3D = _materials["neon_green"]
+		m.emission_energy_multiplier = lerpf(0.3, 2.0, _current_night_factor)
+
+	if _materials.has("police_tape"):
+		var m: StandardMaterial3D = _materials["police_tape"]
+		m.emission_energy_multiplier = 0.4 * _current_night_factor

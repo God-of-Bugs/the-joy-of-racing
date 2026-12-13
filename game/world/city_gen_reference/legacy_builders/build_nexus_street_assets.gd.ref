@@ -1,0 +1,1092 @@
+# build_nexus_street_assets.gd
+# Authoring tool (run once headless) that builds isolated, handcrafted PBR materials,
+# multi-surface ArrayMeshes with metric world-scaled UVs & tangents, and reusable .tscn scenes
+# for the NEXUS CITY isolated single-street prototype.
+extends SceneTree
+
+const TEX_DIR := "res://scene/nexus_street/textures/"
+const MAT_DIR := "res://scene/nexus_street/materials/"
+const MESH_DIR := "res://scene/nexus_street/meshes/"
+const SCENE_STREET_DIR := "res://scene/nexus_street/street/"
+const SCENE_BLDG_DIR := "res://scene/nexus_street/buildings/"
+const SCENE_PROP_DIR := "res://scene/nexus_street/props/"
+
+var mats: Dictionary = {}
+
+
+func _init() -> void:
+	print("[StreetBuilder] Ensuring directories...")
+	for d in [MAT_DIR, MESH_DIR, SCENE_STREET_DIR, SCENE_BLDG_DIR, SCENE_PROP_DIR]:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(d))
+
+	print("[StreetBuilder] Creating PBR materials...")
+	_create_all_materials()
+
+	print("[StreetBuilder] Building Street Base (Road, Gutters, Curbs, Sidewalks, Framing)...")
+	_build_street_base()
+
+	print("[StreetBuilder] Building Props (Streetlamp & Urban Tree)...")
+	_build_street_lamp()
+	_build_urban_tree()
+
+	print("[StreetBuilder] Building 4 Hero Buildings with real facade depth...")
+	_build_building_01_verma()
+	_build_building_02_apex()
+	_build_building_03_sharma()
+	_build_building_04_nagrik()
+
+	print("[StreetBuilder] All isolated street assets built cleanly!")
+	quit(0)
+
+
+# =============================================================================
+# MATERIAL LIBRARY (.tres resources saved to MAT_DIR)
+# =============================================================================
+
+func _make_mat(
+	mat_name: String,
+	albedo_col: Color,
+	roughness: float,
+	metallic: float = 0.0,
+	tex_albedo: String = "",
+	tex_normal: String = "",
+	tex_rough: String = "",
+	normal_scale: float = 1.0,
+	emission_col: Color = Color.BLACK,
+	emission_energy: float = 0.0,
+	transparent: bool = false
+) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.albedo_color = albedo_col
+	m.roughness = roughness
+	m.metallic = metallic
+
+	if tex_albedo != "":
+		m.albedo_texture = load(TEX_DIR + tex_albedo)
+	if tex_normal != "":
+		m.normal_enabled = true
+		m.normal_texture = load(TEX_DIR + tex_normal)
+		m.normal_scale = normal_scale
+	if tex_rough != "":
+		m.roughness_texture = load(TEX_DIR + tex_rough)
+		m.roughness = 1.0
+
+	if emission_energy > 0.0:
+		m.emission_enabled = true
+		m.emission = emission_col
+		m.emission_energy_multiplier = emission_energy
+		if tex_albedo != "":
+			m.emission_texture = m.albedo_texture
+			m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+
+	if transparent:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var path := MAT_DIR + mat_name + ".tres"
+	ResourceSaver.save(m, path)
+	mats[mat_name] = load(path)
+	return mats[mat_name]
+
+
+func _create_all_materials() -> void:
+	# Road & Infrastructure
+	_make_mat("mat_asphalt", Color(0.88, 0.90, 0.94, 1.0), 0.72, 0.04,
+		"asphalt_albedo.png", "asphalt_normal.png", "asphalt_roughness.png", 1.1)
+	_make_mat("mat_paver", Color(0.95, 0.94, 0.92, 1.0), 0.78, 0.0,
+		"paver_albedo.png", "paver_normal.png", "paver_roughness.png", 1.2)
+	_make_mat("mat_concrete_curb", Color(0.55, 0.56, 0.55, 1.0), 0.85, 0.0,
+		"plaster_albedo.png", "plaster_normal.png", "", 0.8)
+	_make_mat("mat_curb_yellow", Color(0.76, 0.60, 0.16, 1.0), 0.72, 0.0,
+		"plaster_albedo.png", "plaster_normal.png", "", 0.6)
+	_make_mat("mat_curb_black", Color(0.16, 0.16, 0.17, 1.0), 0.74, 0.0,
+		"plaster_albedo.png", "plaster_normal.png", "", 0.6)
+	_make_mat("mat_marking_white", Color(0.86, 0.86, 0.83, 1.0), 0.65, 0.0)
+	_make_mat("mat_marking_yellow", Color(0.86, 0.68, 0.18, 1.0), 0.66, 0.0)
+	_make_mat("mat_tactile_yellow", Color(0.82, 0.66, 0.16, 1.0), 0.75, 0.0,
+		"plaster_albedo.png", "plaster_normal.png", "", 1.4)
+	_make_mat("mat_iron_grate", Color(0.22, 0.23, 0.25, 1.0), 0.45, 0.72)
+
+	# Building Architectural Stone & Plaster
+	_make_mat("mat_granite_dark", Color(0.18, 0.19, 0.21, 1.0), 0.36, 0.12,
+		"plaster_albedo.png", "plaster_normal.png", "", 0.45)
+	_make_mat("mat_sandstone", Color(0.72, 0.64, 0.53, 1.0), 0.80, 0.0,
+		"plaster_albedo.png", "plaster_normal.png", "plaster_roughness.png", 0.9)
+	_make_mat("mat_plaster_cream", Color(0.82, 0.77, 0.68, 1.0), 0.86, 0.0,
+		"plaster_albedo.png", "plaster_normal.png", "plaster_roughness.png", 0.85)
+	_make_mat("mat_plaster_ochre", Color(0.76, 0.64, 0.45, 1.0), 0.86, 0.0,
+		"plaster_albedo.png", "plaster_normal.png", "plaster_roughness.png", 0.85)
+	_make_mat("mat_plaster_slate", Color(0.46, 0.50, 0.54, 1.0), 0.78, 0.05,
+		"plaster_albedo.png", "plaster_normal.png", "", 0.65)
+	_make_mat("mat_brick_heritage", Color(0.95, 0.92, 0.90, 1.0), 0.86, 0.0,
+		"brick_albedo.png", "brick_normal.png", "brick_roughness.png", 1.2)
+	_make_mat("mat_shutter_steel", Color(0.88, 0.90, 0.92, 1.0), 0.48, 0.62,
+		"shutter_albedo.png", "shutter_normal.png", "", 1.4)
+	_make_mat("mat_awning_striped", Color(0.94, 0.92, 0.90, 1.0), 0.90, 0.0,
+		"awning_striped_albedo.png", "", "", 1.0)
+
+	# Metals, Glass, Wood & Rooftop Props
+	_make_mat("mat_metal_dark", Color(0.14, 0.15, 0.17, 1.0), 0.40, 0.78)
+	_make_mat("mat_metal_steel", Color(0.52, 0.55, 0.58, 1.0), 0.35, 0.82)
+	_make_mat("mat_wood_teak", Color(0.34, 0.21, 0.13, 1.0), 0.72, 0.0)
+	_make_mat("mat_ac_white", Color(0.82, 0.82, 0.80, 1.0), 0.55, 0.12)
+	_make_mat("mat_tank_black", Color(0.10, 0.11, 0.12, 1.0), 0.42, 0.08)
+
+	# Glass & Interior Occupancy
+	_make_mat("mat_glass_reflective", Color(0.12, 0.18, 0.24, 0.24), 0.08, 0.45,
+		"", "", "", 1.0, Color.BLACK, 0.0, true)
+	_make_mat("mat_glass_shopfront", Color(0.14, 0.20, 0.24, 0.28), 0.06, 0.40,
+		"", "", "", 1.0, Color.BLACK, 0.0, true)
+	_make_mat("mat_interior_dark", Color(0.06, 0.07, 0.09, 1.0), 0.90, 0.0)
+	_make_mat("mat_interior_warm_lit", Color(0.95, 0.82, 0.56, 1.0), 0.50, 0.0,
+		"", "", "", 1.0, Color(1.0, 0.78, 0.42, 1.0), 1.95)
+	_make_mat("mat_interior_cool_lit", Color(0.76, 0.88, 0.98, 1.0), 0.50, 0.0,
+		"", "", "", 1.0, Color(0.68, 0.84, 1.0, 1.0), 1.65)
+	_make_mat("mat_atm_glow", Color(0.55, 0.88, 1.0, 1.0), 0.30, 0.0,
+		"", "", "", 1.0, Color(0.40, 0.82, 1.0, 1.0), 2.2)
+
+	# Streetlights, Beacons & Signage
+	_make_mat("mat_lamp_lens", Color(1.0, 0.80, 0.40, 1.0), 0.25, 0.0,
+		"", "", "", 1.0, Color(1.0, 0.72, 0.32, 1.0), 3.0)
+	_make_mat("mat_beacon_red", Color(0.95, 0.12, 0.10, 1.0), 0.25, 0.0,
+		"", "", "", 1.0, Color(1.0, 0.12, 0.10, 1.0), 3.2)
+
+	_make_mat("mat_sign_verma", Color(1.0, 1.0, 1.0, 1.0), 0.35, 0.05,
+		"sign_verma_electronics.png", "", "", 1.0, Color(0.95, 0.98, 1.0, 1.0), 0.85)
+	_make_mat("mat_sign_apex", Color(1.0, 1.0, 1.0, 1.0), 0.30, 0.05,
+		"sign_apex_diagnostics.png", "", "", 1.0, Color(0.95, 1.0, 0.98, 1.0), 0.75)
+	_make_mat("mat_sign_sharma", Color(1.0, 1.0, 1.0, 1.0), 0.40, 0.02,
+		"sign_sharma_chai.png", "", "", 1.0, Color(1.0, 0.92, 0.78, 1.0), 0.85)
+	_make_mat("mat_sign_nagrik", Color(1.0, 1.0, 1.0, 1.0), 0.28, 0.10,
+		"sign_nagrik_bank.png", "", "", 1.0, Color(1.0, 0.96, 0.85, 1.0), 0.85)
+
+	# Foliage & Bark
+	_make_mat("mat_bark", Color(0.92, 0.88, 0.84, 1.0), 0.92, 0.0,
+		"bark_albedo.png", "bark_normal.png", "", 1.2)
+	_make_mat("mat_foliage", Color(0.95, 0.98, 0.92, 1.0), 0.82, 0.0,
+		"foliage_albedo.png", "", "", 1.0)
+
+
+# =============================================================================
+# SURFACE TOOL GEOMETRY HELPERS (Metric World-Scaled UVs + Normals + Tangents)
+# =============================================================================
+
+func _get_st(buckets: Dictionary, mat_key: String) -> SurfaceTool:
+	if not buckets.has(mat_key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		buckets[mat_key] = st
+	return buckets[mat_key]
+
+
+## Adds an axis-aligned box with real-world metric UV coordinates (tile_m meters per texture repeat).
+func _add_box(buckets: Dictionary, mat_key: String, center: Vector3, size: Vector3, tile_m: float = 2.0) -> void:
+	var st := _get_st(buckets, mat_key)
+	var hx := size.x * 0.5
+	var hy := size.y * 0.5
+	var hz := size.z * 0.5
+	var x0 := center.x - hx
+	var x1 := center.x + hx
+	var y0 := center.y - hy
+	var y1 := center.y + hy
+	var z0 := center.z - hz
+	var z1 := center.z + hz
+	var inv := 1.0 / maxf(tile_m, 0.05)
+
+	# Top (+Y)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x0 * inv, z0 * inv)); st.add_vertex(Vector3(x0, y1, z0))
+	st.set_uv(Vector2(x1 * inv, z0 * inv)); st.add_vertex(Vector3(x1, y1, z0))
+	st.set_uv(Vector2(x1 * inv, z1 * inv)); st.add_vertex(Vector3(x1, y1, z1))
+	st.set_uv(Vector2(x0 * inv, z0 * inv)); st.add_vertex(Vector3(x0, y1, z0))
+	st.set_uv(Vector2(x1 * inv, z1 * inv)); st.add_vertex(Vector3(x1, y1, z1))
+	st.set_uv(Vector2(x0 * inv, z1 * inv)); st.add_vertex(Vector3(x0, y1, z1))
+
+	# Bottom (-Y)
+	st.set_normal(Vector3.DOWN)
+	st.set_uv(Vector2(x0 * inv, z1 * inv)); st.add_vertex(Vector3(x0, y0, z1))
+	st.set_uv(Vector2(x1 * inv, z1 * inv)); st.add_vertex(Vector3(x1, y0, z1))
+	st.set_uv(Vector2(x1 * inv, z0 * inv)); st.add_vertex(Vector3(x1, y0, z0))
+	st.set_uv(Vector2(x0 * inv, z1 * inv)); st.add_vertex(Vector3(x0, y0, z1))
+	st.set_uv(Vector2(x1 * inv, z0 * inv)); st.add_vertex(Vector3(x1, y0, z0))
+	st.set_uv(Vector2(x0 * inv, z0 * inv)); st.add_vertex(Vector3(x0, y0, z0))
+
+	# +Z
+	st.set_normal(Vector3.BACK)
+	st.set_uv(Vector2(x0 * inv, -y1 * inv)); st.add_vertex(Vector3(x0, y1, z1))
+	st.set_uv(Vector2(x1 * inv, -y1 * inv)); st.add_vertex(Vector3(x1, y1, z1))
+	st.set_uv(Vector2(x1 * inv, -y0 * inv)); st.add_vertex(Vector3(x1, y0, z1))
+	st.set_uv(Vector2(x0 * inv, -y1 * inv)); st.add_vertex(Vector3(x0, y1, z1))
+	st.set_uv(Vector2(x1 * inv, -y0 * inv)); st.add_vertex(Vector3(x1, y0, z1))
+	st.set_uv(Vector2(x0 * inv, -y0 * inv)); st.add_vertex(Vector3(x0, y0, z1))
+
+	# -Z
+	st.set_normal(Vector3.FORWARD)
+	st.set_uv(Vector2(-x1 * inv, -y1 * inv)); st.add_vertex(Vector3(x1, y1, z0))
+	st.set_uv(Vector2(-x0 * inv, -y1 * inv)); st.add_vertex(Vector3(x0, y1, z0))
+	st.set_uv(Vector2(-x0 * inv, -y0 * inv)); st.add_vertex(Vector3(x0, y0, z0))
+	st.set_uv(Vector2(-x1 * inv, -y1 * inv)); st.add_vertex(Vector3(x1, y1, z0))
+	st.set_uv(Vector2(-x0 * inv, -y0 * inv)); st.add_vertex(Vector3(x0, y0, z0))
+	st.set_uv(Vector2(-x1 * inv, -y0 * inv)); st.add_vertex(Vector3(x1, y0, z0))
+
+	# +X (East)
+	st.set_normal(Vector3.RIGHT)
+	st.set_uv(Vector2(-z1 * inv, -y1 * inv)); st.add_vertex(Vector3(x1, y1, z1))
+	st.set_uv(Vector2(-z0 * inv, -y1 * inv)); st.add_vertex(Vector3(x1, y1, z0))
+	st.set_uv(Vector2(-z0 * inv, -y0 * inv)); st.add_vertex(Vector3(x1, y0, z0))
+	st.set_uv(Vector2(-z1 * inv, -y1 * inv)); st.add_vertex(Vector3(x1, y1, z1))
+	st.set_uv(Vector2(-z0 * inv, -y0 * inv)); st.add_vertex(Vector3(x1, y0, z0))
+	st.set_uv(Vector2(-z1 * inv, -y0 * inv)); st.add_vertex(Vector3(x1, y0, z1))
+
+	# -X (West)
+	st.set_normal(Vector3.LEFT)
+	st.set_uv(Vector2(z0 * inv, -y1 * inv)); st.add_vertex(Vector3(x0, y1, z0))
+	st.set_uv(Vector2(z1 * inv, -y1 * inv)); st.add_vertex(Vector3(x0, y1, z1))
+	st.set_uv(Vector2(z1 * inv, -y0 * inv)); st.add_vertex(Vector3(x0, y0, z1))
+	st.set_uv(Vector2(z0 * inv, -y1 * inv)); st.add_vertex(Vector3(x0, y1, z0))
+	st.set_uv(Vector2(z1 * inv, -y0 * inv)); st.add_vertex(Vector3(x0, y0, z1))
+	st.set_uv(Vector2(z0 * inv, -y0 * inv)); st.add_vertex(Vector3(x0, y0, z0))
+
+
+## Adds a 0..1 UV-mapped signboard/awning quad facing +X (dir = 1) or -X (dir = -1).
+func _add_sign_quad_x(buckets: Dictionary, mat_key: String, center: Vector3, width_z: float, height_y: float, facing_x: float) -> void:
+	var st := _get_st(buckets, mat_key)
+	var hw := width_z * 0.5
+	var hh := height_y * 0.5
+	var x := center.x
+	var y0 := center.y - hh
+	var y1 := center.y + hh
+	var z0 := center.z - hw
+	var z1 := center.z + hw
+
+	if facing_x > 0.0:
+		# Facing +X: left is +Z (z1), right is -Z (z0)
+		st.set_normal(Vector3.RIGHT)
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(Vector3(x, y1, z1))
+		st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(Vector3(x, y1, z0))
+		st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(Vector3(x, y0, z0))
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(Vector3(x, y1, z1))
+		st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(Vector3(x, y0, z0))
+		st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(Vector3(x, y0, z1))
+	else:
+		# Facing -X: left is -Z (z0), right is +Z (z1)
+		st.set_normal(Vector3.LEFT)
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(Vector3(x, y1, z0))
+		st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(Vector3(x, y1, z1))
+		st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(Vector3(x, y0, z1))
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(Vector3(x, y1, z0))
+		st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(Vector3(x, y0, z1))
+		st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(Vector3(x, y0, z0))
+
+
+## Adds a cylinder/tapered limb between p0 and p1.
+func _add_tapered_cylinder(buckets: Dictionary, mat_key: String, p0: Vector3, p1: Vector3, r0: float, r1: float, segs: int = 12, tile_m: float = 1.5) -> void:
+	var st := _get_st(buckets, mat_key)
+	var axis := (p1 - p0)
+	var h := axis.length()
+	if h < 0.001:
+		return
+	var up := axis / h
+	var ref := Vector3.FORWARD if absf(up.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT
+	var tangent := up.cross(ref).normalized()
+	var bitangent := up.cross(tangent).normalized()
+
+	for i in range(segs):
+		var a0 := float(i) / float(segs) * TAU
+		var a1 := float(i + 1) / float(segs) * TAU
+		var dir0 := tangent * cos(a0) + bitangent * sin(a0)
+		var dir1 := tangent * cos(a1) + bitangent * sin(a1)
+		var v00 := p0 + dir0 * r0
+		var v10 := p0 + dir1 * r0
+		var v01 := p1 + dir0 * r1
+		var v11 := p1 + dir1 * r1
+		var u0 := float(i) / float(segs)
+		var u1 := float(i + 1) / float(segs)
+		var vh := h / tile_m
+
+		st.set_normal(dir0); st.set_uv(Vector2(u0, 0.0)); st.add_vertex(v01)
+		st.set_normal(dir1); st.set_uv(Vector2(u1, 0.0)); st.add_vertex(v11)
+		st.set_normal(dir1); st.set_uv(Vector2(u1, vh)); st.add_vertex(v10)
+
+		st.set_normal(dir0); st.set_uv(Vector2(u0, 0.0)); st.add_vertex(v01)
+		st.set_normal(dir1); st.set_uv(Vector2(u1, vh)); st.add_vertex(v10)
+		st.set_normal(dir0); st.set_uv(Vector2(u0, vh)); st.add_vertex(v00)
+
+		# Top cap
+		st.set_normal(up)
+		st.set_uv(Vector2(0.5, 0.5)); st.add_vertex(p1)
+		st.set_uv(Vector2(0.5 + cos(a1) * 0.5, 0.5 + sin(a1) * 0.5)); st.add_vertex(v11)
+		st.set_uv(Vector2(0.5 + cos(a0) * 0.5, 0.5 + sin(a0) * 0.5)); st.add_vertex(v01)
+
+
+## Adds an organic displaced sphere foliage cluster.
+func _add_foliage_cluster(buckets: Dictionary, mat_key: String, center: Vector3, radii: Vector3, seed_val: int, rings: int = 8, segs: int = 12) -> void:
+	var st := _get_st(buckets, mat_key)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_val
+
+	# Build smooth perturbed vertex grid
+	var grid: Array = []
+	for r in range(rings + 1):
+		var v_frac := float(r) / float(rings)
+		var phi := v_frac * PI
+		var row: Array = []
+		for s in range(segs + 1):
+			var u_frac := float(s % segs) / float(segs)
+			var theta := u_frac * TAU
+			var nx := sin(phi) * cos(theta)
+			var ny := cos(phi)
+			var nz := sin(phi) * sin(theta)
+			var wobble := 1.0 + 0.14 * sin(theta * 3.0 + float(seed_val)) * cos(phi * 2.0)
+			var pos := center + Vector3(nx * radii.x, ny * radii.y, nz * radii.z) * wobble
+			row.append({"pos": pos, "norm": Vector3(nx, ny, nz).normalized(), "uv": Vector2(u_frac * 2.0, v_frac * 2.0)})
+		grid.append(row)
+
+	for r in range(rings):
+		for s in range(segs):
+			var p00 = grid[r][s]
+			var p10 = grid[r][s + 1]
+			var p01 = grid[r + 1][s]
+			var p11 = grid[r + 1][s + 1]
+
+			if r > 0:
+				st.set_normal(p00["norm"]); st.set_uv(p00["uv"]); st.add_vertex(p00["pos"])
+				st.set_normal(p10["norm"]); st.set_uv(p10["uv"]); st.add_vertex(p10["pos"])
+				st.set_normal(p11["norm"]); st.set_uv(p11["uv"]); st.add_vertex(p11["pos"])
+			if r < rings - 1:
+				st.set_normal(p00["norm"]); st.set_uv(p00["uv"]); st.add_vertex(p00["pos"])
+				st.set_normal(p11["norm"]); st.set_uv(p11["uv"]); st.add_vertex(p11["pos"])
+				st.set_normal(p01["norm"]); st.set_uv(p01["uv"]); st.add_vertex(p01["pos"])
+
+
+## Commits all material SurfaceTools into one multi-surface ArrayMesh and saves to .res.
+func _commit_and_save_mesh(buckets: Dictionary, mesh_name: String) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var surf_idx := 0
+	for mat_key in buckets.keys():
+		var st: SurfaceTool = buckets[mat_key]
+		st.generate_tangents()
+		st.commit(mesh)
+		if mats.has(mat_key):
+			mesh.surface_set_material(surf_idx, mats[mat_key])
+		surf_idx += 1
+	var path := MESH_DIR + mesh_name + ".res"
+	ResourceSaver.save(mesh, path)
+	return load(path)
+
+
+func _save_scene(root: Node, path: String) -> void:
+	for child in root.get_children():
+		_set_owner_recursive(child, root)
+	var ps := PackedScene.new()
+	ps.pack(root)
+	ResourceSaver.save(ps, path)
+	root.queue_free()
+
+
+func _set_owner_recursive(node: Node, owner: Node) -> void:
+	node.owner = owner
+	for c in node.get_children():
+		_set_owner_recursive(c, owner)
+
+
+func _add_collider(body: StaticBody3D, center: Vector3, size: Vector3) -> void:
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	cs.shape = box
+	cs.position = center
+	body.add_child(cs)
+
+
+# =============================================================================
+# 1. GROUND, ROAD, CURBS, SIDEWALKS & VISUAL STREET CLOSURE
+# =============================================================================
+
+func _build_street_base() -> void:
+	var b := {}
+	var root := Node3D.new()
+	root.name = "StreetBase"
+	var body := StaticBody3D.new()
+	body.name = "StreetCollision"
+	root.add_child(body)
+
+	# Main street length: Z in [-45, +45] (90m)
+	# Plus distant cross-street aprons & backdrop horizon floor so zero void shows
+	_add_box(b, "mat_asphalt", Vector3(0.0, -0.05, 0.0), Vector3(8.4, 0.1, 130.0), 3.0)
+	_add_collider(body, Vector3(0.0, -0.05, 0.0), Vector3(8.4, 0.1, 130.0))
+
+	# Outer ground base extending under buildings and backlots (Z in [-75, +75], X in [-45, +45])
+	_add_box(b, "mat_concrete_curb", Vector3(-26.0, -0.06, 0.0), Vector3(36.0, 0.12, 150.0), 4.0)
+	_add_box(b, "mat_concrete_curb", Vector3(26.0, -0.06, 0.0), Vector3(36.0, 0.12, 150.0), 4.0)
+	_add_collider(body, Vector3(0.0, -0.1, 0.0), Vector3(90.0, 0.2, 150.0))
+
+	# Cross-streets at Z = -32 (North crossroad) and Z = +32 (South crossroad)
+	_add_box(b, "mat_asphalt", Vector3(0.0, -0.045, -32.0), Vector3(70.0, 0.1, 9.0), 3.0)
+	_add_box(b, "mat_asphalt", Vector3(0.0, -0.045, 32.0), Vector3(70.0, 0.1, 9.0), 3.0)
+
+	# Concrete Storm Drainage Gutters along road edges (X = +-4.0m)
+	_add_box(b, "mat_concrete_curb", Vector3(-4.0, 0.002, 0.0), Vector3(0.42, 0.02, 55.0), 2.0)
+	_add_box(b, "mat_concrete_curb", Vector3(4.0, 0.002, 0.0), Vector3(0.42, 0.02, 55.0), 2.0)
+	for gz in [-20.0, -6.0, 8.0, 20.0]:
+		_add_box(b, "mat_iron_grate", Vector3(-3.98, 0.015, gz), Vector3(0.32, 0.02, 0.72), 1.0)
+		_add_box(b, "mat_iron_grate", Vector3(3.98, 0.015, gz), Vector3(0.32, 0.02, 0.72), 1.0)
+
+	# Cast-iron Manholes embedded in traffic lanes
+	for mpos in [Vector3(-1.8, 0.006, -12.0), Vector3(1.9, 0.006, 10.0)]:
+		_add_tapered_cylinder(b, "mat_iron_grate", mpos, mpos + Vector3(0, 0.018, 0), 0.38, 0.36, 14, 1.0)
+
+	# Road Markings
+	# Yellow dashed centerline along Z = [-24, +24]
+	for iz in range(-3, 4):
+		var zc := float(iz) * 6.8
+		_add_box(b, "mat_marking_yellow", Vector3(0.0, 0.008, zc), Vector3(0.14, 0.01, 3.2), 1.0)
+	# White edge lines inside gutters
+	_add_box(b, "mat_marking_white", Vector3(-3.72, 0.008, 0.0), Vector3(0.12, 0.01, 49.0), 1.0)
+	_add_box(b, "mat_marking_white", Vector3(3.72, 0.008, 0.0), Vector3(0.12, 0.01, 49.0), 1.0)
+
+	# Two Zebra Crosswalks (Z = -26.0 and Z = +26.0) + Stop Lines
+	for cz: float in [-26.0, 26.0]:
+		for bx in range(-3, 4):
+			_add_box(b, "mat_marking_white", Vector3(float(bx) * 1.0, 0.009, cz), Vector3(0.48, 0.01, 2.8), 1.0)
+		var stop_z: float = cz + (2.4 if cz < 0.0 else -2.4)
+		var stop_x: float = -1.9 if cz < 0.0 else 1.9
+		_add_box(b, "mat_marking_white", Vector3(stop_x, 0.009, stop_z), Vector3(3.4, 0.01, 0.32), 1.0)
+
+	# Walkable Sidewalks (Main Block Z in [-27.5, +27.5], Elevation Y = 0.15m)
+	# West Sidewalk: X in [-8.0, -4.2] (width 3.8m, center -6.1)
+	_add_box(b, "mat_paver", Vector3(-6.1, 0.075, 0.0), Vector3(3.8, 0.15, 55.0), 1.6)
+	_add_collider(body, Vector3(-6.1, 0.075, 0.0), Vector3(3.8, 0.15, 55.0))
+	# East Sidewalk: X in [4.2, 8.0] (width 3.8m, center +6.1)
+	_add_box(b, "mat_paver", Vector3(6.1, 0.075, 0.0), Vector3(3.8, 0.15, 55.0), 1.6)
+	_add_collider(body, Vector3(6.1, 0.075, 0.0), Vector3(3.8, 0.15, 55.0))
+
+	# Paved Alleyway floors between North and South buildings (Z in [-2.0, +2.0])
+	_add_box(b, "mat_paver", Vector3(-14.0, 0.075, 0.0), Vector3(12.0, 0.15, 4.0), 1.6)
+	_add_collider(body, Vector3(-14.0, 0.075, 0.0), Vector3(12.0, 0.15, 4.0))
+	_add_box(b, "mat_paver", Vector3(14.0, 0.075, 0.0), Vector3(12.0, 0.15, 4.0), 1.6)
+	_add_collider(body, Vector3(14.0, 0.075, 0.0), Vector3(12.0, 0.15, 4.0))
+	# Alley rear security boundary walls (so player doesn't walk into empty backlot)
+	_add_box(b, "mat_concrete_curb", Vector3(-19.5, 1.4, 0.0), Vector3(0.4, 2.8, 4.2), 2.0)
+	_add_collider(body, Vector3(-19.5, 1.4, 0.0), Vector3(0.4, 2.8, 4.2))
+	_add_box(b, "mat_concrete_curb", Vector3(19.5, 1.4, 0.0), Vector3(0.4, 2.8, 4.2), 2.0)
+	_add_collider(body, Vector3(19.5, 1.4, 0.0), Vector3(0.4, 2.8, 4.2))
+
+	# Sidewalk Curbs (X = +-4.32m) - mostly clean granite concrete, black/yellow at crosswalk corners
+	for side_x in [-4.32, 4.32]:
+		for i in range(55):
+			var cz := -27.0 + float(i) * 1.0
+			var mat_c := "mat_concrete_curb"
+			if absf(cz) >= 22.0:
+				mat_c = "mat_curb_yellow" if (i % 2 == 0) else "mat_curb_black"
+			_add_box(b, mat_c, Vector3(side_x, 0.085, cz), Vector3(0.24, 0.17, 0.96), 1.2)
+
+	# Tactile Yellow Pedestrian Guide Strip (flush at Y = 0.155m)
+	_add_box(b, "mat_tactile_yellow", Vector3(-5.1, 0.154, 0.0), Vector3(0.42, 0.012, 51.0), 1.0)
+	_add_box(b, "mat_tactile_yellow", Vector3(5.1, 0.154, 0.0), Vector3(0.42, 0.012, 51.0), 1.0)
+
+	# Quiet Distant T-Junction Backdrop Silhouettes (at Z = +-46m, outside playable street)
+	# Prevents horizon void when looking straight North or South down the street!
+	_add_box(b, "mat_paver", Vector3(-14.0, 0.075, -46.0), Vector3(12.0, 0.15, 16.0), 2.0)
+	_add_box(b, "mat_paver", Vector3(14.0, 0.075, -46.0), Vector3(12.0, 0.15, 16.0), 2.0)
+	_add_box(b, "mat_paver", Vector3(-14.0, 0.075, 46.0), Vector3(12.0, 0.15, 16.0), 2.0)
+	_add_box(b, "mat_paver", Vector3(14.0, 0.075, 46.0), Vector3(12.0, 0.15, 16.0), 2.0)
+
+	# Far-end Cross-Street Urban Backdrop Massing (subtle mid-density silhouettes at Z = +-56m)
+	_add_box(b, "mat_plaster_slate", Vector3(-14.0, 7.5, -52.0), Vector3(22.0, 15.0, 10.0), 3.0)
+	_add_box(b, "mat_sandstone", Vector3(12.0, 9.0, -55.0), Vector3(24.0, 18.0, 10.0), 3.0)
+	_add_box(b, "mat_plaster_cream", Vector3(-4.0, 6.5, -62.0), Vector3(36.0, 13.0, 8.0), 3.0)
+
+	_add_box(b, "mat_plaster_slate", Vector3(12.0, 8.5, 52.0), Vector3(24.0, 17.0, 10.0), 3.0)
+	_add_box(b, "mat_sandstone", Vector3(-13.0, 7.0, 54.0), Vector3(22.0, 14.0, 10.0), 3.0)
+	_add_box(b, "mat_plaster_ochre", Vector3(2.0, 6.0, 62.0), Vector3(38.0, 12.0, 8.0), 3.0)
+
+	# Subtle DP Electrical Boxes & Fire Hydrant near Alleys
+	for dx in [-7.4, 7.4]:
+		var dp_pos := Vector3(dx, 0.15, -0.5)
+		_add_box(b, "mat_concrete_curb", dp_pos + Vector3(0, 0.08, 0), Vector3(0.65, 0.16, 0.95), 1.0)
+		_add_box(b, "mat_metal_steel", dp_pos + Vector3(0, 0.72, 0), Vector3(0.55, 1.12, 0.85), 1.0)
+		_add_box(b, "mat_metal_dark", dp_pos + Vector3(0, 1.30, 0), Vector3(0.62, 0.06, 0.92), 1.0)
+		_add_collider(body, dp_pos + Vector3(0, 0.65, 0), Vector3(0.65, 1.3, 0.95))
+
+	# Security Bollards protecting Bank & Crosswalk corners
+	for bz in [5.5, 8.5, 11.5, 14.5, 17.5]:
+		var bpos := Vector3(4.7, 0.15, bz)
+		_add_tapered_cylinder(b, "mat_metal_steel", bpos, bpos + Vector3(0, 0.78, 0), 0.08, 0.07, 10)
+		_add_box(b, "mat_curb_yellow", bpos + Vector3(0, 0.62, 0), Vector3(0.16, 0.08, 0.16), 0.5)
+		_add_collider(body, bpos + Vector3(0, 0.4, 0), Vector3(0.22, 0.8, 0.22))
+
+	var mi := MeshInstance3D.new()
+	mi.name = "StreetMesh"
+	mi.mesh = _commit_and_save_mesh(b, "street_base")
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	_save_scene(root, SCENE_STREET_DIR + "street_base.tscn")
+
+
+# =============================================================================
+# 2. SCULPTED STREET LAMP & URBAN TREE PROPS
+# =============================================================================
+
+func _build_street_lamp() -> void:
+	var b := {}
+	var root := Node3D.new()
+	root.name = "StreetLamp"
+	# Local origin at sidewalk surface (0, 0, 0); arm overhangs toward +X!
+	_add_tapered_cylinder(b, "mat_metal_dark", Vector3(0, 0, 0), Vector3(0, 0.65, 0), 0.16, 0.12, 12)
+	_add_tapered_cylinder(b, "mat_metal_dark", Vector3(0, 0.65, 0), Vector3(0, 5.2, 0), 0.085, 0.055, 10)
+	# Curved gooseneck segments reaching +1.45m in X
+	_add_tapered_cylinder(b, "mat_metal_dark", Vector3(0, 5.2, 0), Vector3(0.45, 5.55, 0), 0.052, 0.045, 8)
+	_add_tapered_cylinder(b, "mat_metal_dark", Vector3(0.45, 5.55, 0), Vector3(1.25, 5.62, 0), 0.045, 0.042, 8)
+	# Sleek luminaire hood & warm sodium diffuser
+	_add_box(b, "mat_metal_dark", Vector3(1.42, 5.65, 0), Vector3(0.55, 0.10, 0.26), 1.0)
+	_add_box(b, "mat_lamp_lens", Vector3(1.44, 5.59, 0), Vector3(0.42, 0.04, 0.18), 1.0)
+
+	var mi := MeshInstance3D.new()
+	mi.name = "LampMesh"
+	mi.mesh = _commit_and_save_mesh(b, "street_lamp")
+	root.add_child(mi)
+
+	var body := StaticBody3D.new()
+	body.name = "LampCollision"
+	_add_collider(body, Vector3(0, 2.5, 0), Vector3(0.32, 5.0, 0.32))
+	root.add_child(body)
+
+	var spot := SpotLight3D.new()
+	spot.name = "StreetLight"
+	spot.position = Vector3(1.44, 5.50, 0)
+	spot.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+	spot.light_color = Color(1.0, 0.74, 0.38, 1.0)
+	spot.light_energy = 5.5
+	spot.spot_range = 15.0
+	spot.spot_angle = 62.0
+	spot.spot_angle_attenuation = 0.65
+	spot.shadow_enabled = false
+	spot.add_to_group("street_lights")
+	root.add_child(spot)
+
+	_save_scene(root, SCENE_PROP_DIR + "street_lamp.tscn")
+
+
+func _build_urban_tree() -> void:
+	var b := {}
+	var root := Node3D.new()
+	root.name = "UrbanTree"
+
+	# Stone curb tree planter pit (1.4m x 1.4m) + cast-iron slotted grate
+	_add_box(b, "mat_concrete_curb", Vector3(0, 0.07, 0), Vector3(1.45, 0.14, 1.45), 1.2)
+	_add_box(b, "mat_iron_grate", Vector3(0, 0.145, 0), Vector3(1.22, 0.02, 1.22), 1.0)
+
+	# Tapered trunk + 3 main branches
+	_add_tapered_cylinder(b, "mat_bark", Vector3(0, 0.12, 0), Vector3(0.05, 2.35, 0.02), 0.18, 0.12, 10)
+	_add_tapered_cylinder(b, "mat_bark", Vector3(0.04, 2.15, 0.0), Vector3(-0.75, 3.55, 0.55), 0.10, 0.05, 8)
+	_add_tapered_cylinder(b, "mat_bark", Vector3(0.04, 2.20, 0.0), Vector3(0.80, 3.65, 0.35), 0.10, 0.05, 8)
+	_add_tapered_cylinder(b, "mat_bark", Vector3(0.02, 2.25, 0.02), Vector3(0.05, 3.70, -0.85), 0.10, 0.05, 8)
+
+	# Sculpted organic foliage canopy clusters
+	_add_foliage_cluster(b, "mat_foliage", Vector3(0.0, 4.35, 0.0), Vector3(1.45, 1.15, 1.45), 11, 8, 12)
+	_add_foliage_cluster(b, "mat_foliage", Vector3(-0.95, 3.75, 0.65), Vector3(1.05, 0.85, 1.00), 23, 7, 10)
+	_add_foliage_cluster(b, "mat_foliage", Vector3(0.95, 3.85, 0.45), Vector3(1.10, 0.90, 1.05), 37, 7, 10)
+	_add_foliage_cluster(b, "mat_foliage", Vector3(0.10, 3.90, -0.95), Vector3(1.05, 0.85, 1.05), 51, 7, 10)
+	_add_foliage_cluster(b, "mat_foliage", Vector3(-0.55, 4.75, -0.45), Vector3(0.95, 0.80, 0.95), 67, 7, 10)
+	_add_foliage_cluster(b, "mat_foliage", Vector3(0.65, 4.65, -0.35), Vector3(0.90, 0.78, 0.90), 83, 7, 10)
+
+	var mi := MeshInstance3D.new()
+	mi.name = "TreeMesh"
+	mi.mesh = _commit_and_save_mesh(b, "urban_tree")
+	root.add_child(mi)
+
+	var body := StaticBody3D.new()
+	body.name = "TreeCollision"
+	_add_collider(body, Vector3(0, 0.08, 0), Vector3(1.45, 0.16, 1.45))
+	_add_collider(body, Vector3(0, 1.5, 0), Vector3(0.45, 3.0, 0.45))
+	root.add_child(body)
+
+	_save_scene(root, SCENE_PROP_DIR + "urban_tree.tscn")
+
+
+# =============================================================================
+# 3. REUSABLE ARCHITECTURAL FACADE HELPERS (Real Depth & Recessed Openings)
+# =============================================================================
+
+## Helper: builds a recessed residential/commercial window bay facing +X (dir = 1) or -X (dir = -1).
+## Front wall plane is at `front_x`, backing wall at `front_x - dir * recess_d`.
+func _add_recessed_window_bay(
+	b: Dictionary,
+	front_x: float,
+	dir: float,
+	cz: float,
+	bay_w: float,
+	floor_y: float,
+	floor_h: float,
+	win_w: float,
+	win_h: float,
+	sill_h: float,
+	recess_d: float,
+	wall_mat: String,
+	trim_mat: String,
+	interior_mat: String,
+	has_chhajja: bool = true,
+	has_mullion: bool = true
+) -> void:
+	# 1. Left & right structural piers around window
+	var pier_w := (bay_w - win_w) * 0.5
+	if pier_w > 0.05:
+		_add_box(b, wall_mat, Vector3(front_x - dir * recess_d * 0.5, floor_y + floor_h * 0.5, cz - bay_w * 0.5 + pier_w * 0.5), Vector3(recess_d, floor_h, pier_w), 2.5)
+		_add_box(b, wall_mat, Vector3(front_x - dir * recess_d * 0.5, floor_y + floor_h * 0.5, cz + bay_w * 0.5 - pier_w * 0.5), Vector3(recess_d, floor_h, pier_w), 2.5)
+	# 2. Spandrel wall below & lintel wall above window
+	if sill_h > 0.05:
+		_add_box(b, wall_mat, Vector3(front_x - dir * recess_d * 0.5, floor_y + sill_h * 0.5, cz), Vector3(recess_d, sill_h, win_w), 2.5)
+	var header_h := floor_h - sill_h - win_h
+	if header_h > 0.05:
+		_add_box(b, wall_mat, Vector3(front_x - dir * recess_d * 0.5, floor_y + sill_h + win_h + header_h * 0.5, cz), Vector3(recess_d, header_h, win_w), 2.5)
+
+	# 3. Recessed interior room backing & reflective glass pane
+	var win_cy := floor_y + sill_h + win_h * 0.5
+	_add_box(b, interior_mat, Vector3(front_x - dir * (recess_d + 0.06), win_cy, cz), Vector3(0.08, win_h, win_w), 1.5)
+	_add_box(b, "mat_glass_reflective", Vector3(front_x - dir * (recess_d - 0.06), win_cy, cz), Vector3(0.03, win_h - 0.06, win_w - 0.06), 1.5)
+
+	# 4. Window frame + center mullion + projecting stone sill
+	_add_box(b, trim_mat, Vector3(front_x - dir * (recess_d - 0.10), win_cy, cz - win_w * 0.5 + 0.03), Vector3(0.08, win_h, 0.06), 1.0)
+	_add_box(b, trim_mat, Vector3(front_x - dir * (recess_d - 0.10), win_cy, cz + win_w * 0.5 - 0.03), Vector3(0.08, win_h, 0.06), 1.0)
+	_add_box(b, trim_mat, Vector3(front_x - dir * (recess_d - 0.10), floor_y + sill_h + win_h - 0.03, cz), Vector3(0.08, 0.06, win_w), 1.0)
+	if has_mullion:
+		_add_box(b, trim_mat, Vector3(front_x - dir * (recess_d - 0.10), win_cy, cz), Vector3(0.07, win_h, 0.05), 1.0)
+
+	# Projecting sill ledge
+	_add_box(b, "mat_sandstone", Vector3(front_x + dir * 0.05, floor_y + sill_h + 0.03, cz), Vector3(0.24, 0.08, win_w + 0.18), 1.5)
+
+	# 5. Concrete Chhajja sunshade overhang
+	if has_chhajja:
+		var ch_y := floor_y + sill_h + win_h + 0.08
+		_add_box(b, "mat_concrete_curb", Vector3(front_x + dir * 0.28, ch_y, cz), Vector3(0.58, 0.08, win_w + 0.34), 1.5)
+		# Side corbel brackets
+		_add_box(b, "mat_concrete_curb", Vector3(front_x + dir * 0.16, ch_y - 0.12, cz - win_w * 0.5 - 0.08), Vector3(0.32, 0.18, 0.07), 1.0)
+		_add_box(b, "mat_concrete_curb", Vector3(front_x + dir * 0.16, ch_y - 0.12, cz + win_w * 0.5 + 0.08), Vector3(0.32, 0.18, 0.07), 1.0)
+
+
+## Helper: cantilevered concrete balcony with real vertical wrought-iron railing pickets.
+func _add_balcony(b: Dictionary, front_x: float, dir: float, cz: float, width_z: float, floor_y: float, proj_x: float = 0.95) -> void:
+	var slab_cx := front_x + dir * (proj_x * 0.5)
+	_add_box(b, "mat_concrete_curb", Vector3(slab_cx, floor_y + 0.08, cz), Vector3(proj_x, 0.16, width_z), 1.5)
+	var rail_x := front_x + dir * (proj_x - 0.05)
+	var rail_top_y := floor_y + 1.06
+	# Top handrail
+	_add_box(b, "mat_metal_dark", Vector3(rail_x, rail_top_y, cz), Vector3(0.06, 0.05, width_z), 1.0)
+	_add_box(b, "mat_metal_dark", Vector3(slab_cx, rail_top_y, cz - width_z * 0.5 + 0.03), Vector3(proj_x, 0.05, 0.05), 1.0)
+	_add_box(b, "mat_metal_dark", Vector3(slab_cx, rail_top_y, cz + width_z * 0.5 - 0.03), Vector3(proj_x, 0.05, 0.05), 1.0)
+	# Bottom rail bar
+	_add_box(b, "mat_metal_dark", Vector3(rail_x, floor_y + 0.24, cz), Vector3(0.04, 0.03, width_z), 1.0)
+	# Vertical iron pickets
+	var count := int(width_z / 0.22)
+	for i in range(count + 1):
+		var pz := cz - width_z * 0.5 + 0.06 + float(i) * (width_z - 0.12) / float(maxi(count, 1))
+		_add_box(b, "mat_metal_dark", Vector3(rail_x, floor_y + 0.61, pz), Vector3(0.03, 0.84, 0.03), 1.0)
+
+
+## Helper: Split AC outdoor condenser unit on wall brackets.
+func _add_ac_unit(b: Dictionary, front_x: float, dir: float, y: float, cz: float) -> void:
+	var ax := front_x + dir * 0.20
+	_add_box(b, "mat_ac_white", Vector3(ax, y, cz), Vector3(0.32, 0.52, 0.78), 1.0)
+	_add_box(b, "mat_metal_dark", Vector3(ax + dir * 0.165, y, cz - 0.14), Vector3(0.02, 0.36, 0.36), 1.0)
+	_add_box(b, "mat_metal_dark", Vector3(ax, y - 0.28, cz - 0.28), Vector3(0.36, 0.04, 0.04), 1.0)
+	_add_box(b, "mat_metal_dark", Vector3(ax, y - 0.28, cz + 0.28), Vector3(0.36, 0.04, 0.04), 1.0)
+
+
+# =============================================================================
+# BUILDING 1: VERMA ELECTRONICS & RESIDENCES (4 Stories, West Side North)
+# Local origin at street front center (X = 0, Y = 0 on sidewalk, Z = 0), facing +X!
+# Footprint: Z in [-10, +10] (20m wide), X in [-12, 0] (12m deep).
+# =============================================================================
+
+func _build_building_01_verma() -> void:
+	var b := {}
+	var root := Node3D.new()
+	root.name = "Building_01_VermaElectronics"
+	var body := StaticBody3D.new()
+	body.name = "BuildingCollision"
+	root.add_child(body)
+
+	var dir := 1.0 # Facing +X
+	var total_h := 13.6
+	# Solid interior structural core set back 1.6m on GF and 0.45m on upper floors
+	_add_box(b, "mat_plaster_cream", Vector3(-6.8, 2.0, 0.0), Vector3(10.4, 4.0, 20.0), 3.0)
+	_add_box(b, "mat_plaster_cream", Vector3(-6.22, 8.8, 0.0), Vector3(11.15, 9.6, 20.0), 3.0)
+	_add_collider(body, Vector3(-6.0, total_h * 0.5, 0.0), Vector3(12.0, total_h, 20.0))
+
+	# --- GROUND FLOOR (0.0m to 4.0m): Granite plinth, 3 columns, 2 recessed shop bays ---
+	# Grounded stone step/plinth
+	_add_box(b, "mat_granite_dark", Vector3(-0.35, 0.10, 0.0), Vector3(1.3, 0.20, 20.0), 2.0)
+	# 3 front masonry columns at Z = -9.4, 0.0, +9.4
+	for cz in [-9.4, 0.0, 9.4]:
+		_add_box(b, "mat_granite_dark", Vector3(-0.35, 2.0, cz), Vector3(0.70, 4.0, 1.2), 2.0)
+	# Lintel beam over ground floor shops
+	_add_box(b, "mat_plaster_cream", Vector3(-0.35, 3.65, 0.0), Vector3(0.70, 0.70, 20.0), 2.5)
+
+	# North Shop Bay (Z in [-8.8, -0.6]): Recessed VERMA ELECTRONICS glass showroom
+	_add_box(b, "mat_interior_warm_lit", Vector3(-1.45, 2.95, -4.7), Vector3(0.8, 0.12, 7.6), 1.5) # Lit shop ceiling
+	_add_box(b, "mat_wood_teak", Vector3(-1.15, 0.65, -3.2), Vector3(0.55, 0.90, 3.8), 1.0) # Interior showcase counter
+	_add_box(b, "mat_glass_shopfront", Vector3(-0.72, 1.75, -4.7), Vector3(0.04, 3.10, 8.2), 1.5) # Shopfront glazing
+	_add_box(b, "mat_metal_steel", Vector3(-0.68, 1.75, -6.2), Vector3(0.08, 3.10, 0.07), 1.0) # Door frame mullion
+	_add_box(b, "mat_metal_steel", Vector3(-0.68, 1.75, -4.2), Vector3(0.08, 3.10, 0.07), 1.0)
+	_add_box(b, "mat_metal_steel", Vector3(-0.68, 2.45, -5.2), Vector3(0.08, 0.06, 2.0), 1.0) # Door transom
+	_add_box(b, "mat_metal_steel", Vector3(-0.62, 1.15, -4.45), Vector3(0.05, 0.65, 0.04), 1.0) # Door pull bar
+	# Top rolled-up shutter box housing
+	_add_box(b, "mat_shutter_steel", Vector3(-0.62, 3.15, -4.7), Vector3(0.32, 0.36, 8.2), 1.5)
+
+	# Backlit Signboard Frame + Textured Sign Face
+	_add_box(b, "mat_metal_dark", Vector3(0.06, 3.72, -4.7), Vector3(0.18, 1.12, 6.2), 1.0)
+	_add_sign_quad_x(b, "mat_sign_verma", Vector3(0.16, 3.72, -4.7), 6.0, 1.02, 1.0)
+
+	# South Shop Bay (Z in [+0.6, +8.8]): Mobile Repair & CCTV bay with half-down corrugated shutter
+	_add_box(b, "mat_interior_warm_lit", Vector3(-1.45, 2.95, 4.7), Vector3(0.8, 0.12, 7.6), 1.5)
+	_add_box(b, "mat_glass_shopfront", Vector3(-0.72, 1.75, 4.7), Vector3(0.04, 3.10, 8.2), 1.5)
+	_add_box(b, "mat_shutter_steel", Vector3(-0.56, 2.55, 4.7), Vector3(0.08, 1.55, 8.1), 1.4) # Half-down shutter!
+	_add_box(b, "mat_metal_dark", Vector3(-0.54, 1.76, 4.7), Vector3(0.12, 0.08, 8.15), 1.0) # Bottom lock rail
+
+	# --- UPPER 3 RESIDENTIAL FLOORS (Y = 4.0, 7.2, 10.4; height 3.2m each) ---
+	var bay_centers := [-7.5, -2.5, 2.5, 7.5] # 4 x 5.0m bays = 20m total
+	for f in range(3):
+		var fy := 4.0 + float(f) * 3.2
+		# Floor slab belt course
+		_add_box(b, "mat_sandstone", Vector3(0.02, fy + 0.08, 0.0), Vector3(0.14, 0.16, 20.1), 2.0)
+		for bi in range(4):
+			var bz: float = bay_centers[bi]
+			var is_lit := ((f + bi) % 2 == 0)
+			var int_mat := "mat_interior_warm_lit" if is_lit else "mat_interior_dark"
+			_add_recessed_window_bay(b, 0.0, dir, bz, 5.0, fy, 3.2, 2.4, 1.75, 0.85, 0.40,
+				"mat_plaster_cream", "mat_metal_dark", int_mat, true, true)
+			# Cantilevered balcony on bays 1 & 2 (center) on floors 1 & 2
+			if bi == 1 and (f == 0 or f == 1):
+				_add_balcony(b, 0.0, dir, bz, 4.2, fy, 0.90)
+			if bi == 2 and f == 1:
+				_add_balcony(b, 0.0, dir, bz, 4.2, fy, 0.90)
+			# AC units on selected bays
+			if (f == 0 and bi == 3) or (f == 2 and bi == 0):
+				_add_ac_unit(b, 0.0, dir, fy + 1.35, bz + 1.7)
+
+	# --- ROOFTOP (Y = 13.6m) ---
+	_add_box(b, "mat_plaster_cream", Vector3(-0.18, 14.1, 0.0), Vector3(0.36, 1.0, 20.0), 2.5) # Front parapet
+	_add_box(b, "mat_sandstone", Vector3(-0.18, 14.64, 0.0), Vector3(0.44, 0.10, 20.1), 2.0) # Coping stone
+	_add_box(b, "mat_plaster_cream", Vector3(-11.82, 14.1, 0.0), Vector3(0.36, 1.0, 20.0), 2.5)
+	_add_box(b, "mat_plaster_cream", Vector3(-6.0, 14.1, -9.82), Vector3(11.4, 1.0, 0.36), 2.5)
+	_add_box(b, "mat_plaster_cream", Vector3(-6.0, 14.1, 9.82), Vector3(11.4, 1.0, 0.36), 2.5)
+	# Stairwell bulkhead + Sintex cylindrical tanks
+	_add_box(b, "mat_plaster_cream", Vector3(-5.5, 14.9, -4.5), Vector3(3.6, 2.6, 4.2), 2.5)
+	_add_tapered_cylinder(b, "mat_tank_black", Vector3(-4.2, 13.6, 3.8), Vector3(-4.2, 15.1, 3.8), 0.72, 0.72, 14)
+	_add_tapered_cylinder(b, "mat_tank_black", Vector3(-4.2, 13.6, 5.6), Vector3(-4.2, 15.1, 5.6), 0.72, 0.72, 14)
+
+	# North corner return windows & belt courses (Z = -10.0, facing -Z cross-street)
+	for f in range(3):
+		var fy := 4.0 + float(f) * 3.2
+		_add_box(b, "mat_sandstone", Vector3(-6.0, fy + 0.08, -10.04), Vector3(12.1, 0.16, 0.14), 2.0)
+		for wx in [-3.5, -7.8]:
+			_add_box(b, "mat_metal_dark", Vector3(wx, fy + 1.72, -10.02), Vector3(2.1, 1.75, 0.08), 1.0)
+			_add_box(b, "mat_interior_warm_lit" if (f % 2 == 0) else "mat_interior_dark", Vector3(wx, fy + 1.72, -10.05), Vector3(1.9, 1.55, 0.04), 1.0)
+			_add_box(b, "mat_concrete_curb", Vector3(wx, fy + 2.66, -10.22), Vector3(2.3, 0.08, 0.45), 1.5)
+
+	var shop_light := OmniLight3D.new()
+	shop_light.name = "ShopGlow"
+	shop_light.position = Vector3(0.4, 2.7, -4.7)
+	shop_light.light_color = Color(1.0, 0.84, 0.58)
+	shop_light.light_energy = 1.6
+	shop_light.omni_range = 6.5
+	shop_light.shadow_enabled = false
+	shop_light.add_to_group("street_lights")
+	root.add_child(shop_light)
+
+	var mi := MeshInstance3D.new()
+	mi.name = "BuildingMesh"
+	mi.mesh = _commit_and_save_mesh(b, "building_01_verma")
+	root.add_child(mi)
+	_save_scene(root, SCENE_BLDG_DIR + "building_01_verma.tscn")
+
+
+# =============================================================================
+# BUILDING 2: APEX DIAGNOSTICS & OFFICE TOWER (5 Stories, West Side South)
+# Footprint: Z in [-10, +10] (20m wide), X in [-13, 0] (13m deep), facing +X.
+# =============================================================================
+
+func _build_building_02_apex() -> void:
+	var b := {}
+	var root := Node3D.new()
+	root.name = "Building_02_ApexDiagnostics"
+	var body := StaticBody3D.new()
+	body.name = "BuildingCollision"
+	root.add_child(body)
+
+	var dir := 1.0
+	var total_h := 17.7
+	_add_box(b, "mat_plaster_slate", Vector3(-7.0, 2.25, 0.0), Vector3(12.0, 4.5, 20.0), 3.0)
+	_add_box(b, "mat_plaster_slate", Vector3(-6.75, 11.1, 0.0), Vector3(12.5, 13.2, 20.0), 3.0)
+	_add_collider(body, Vector3(-6.5, total_h * 0.5, 0.0), Vector3(13.0, total_h, 20.0))
+
+	# --- GROUND FLOOR (0.0m to 4.5m): Granite portico & modern recessed glass clinic lobby ---
+	_add_box(b, "mat_granite_dark", Vector3(-0.45, 0.10, 0.0), Vector3(1.5, 0.20, 20.0), 2.0)
+	for cz in [-9.2, -3.2, 3.2, 9.2]:
+		_add_box(b, "mat_granite_dark", Vector3(-0.42, 2.25, cz), Vector3(0.84, 4.5, 1.3), 2.0)
+	_add_box(b, "mat_granite_dark", Vector3(-0.42, 4.05, 0.0), Vector3(0.84, 0.90, 20.0), 2.0)
+
+	# Recessed Clinic Lobby (Z in [-8.5, +8.5])
+	_add_box(b, "mat_interior_cool_lit", Vector3(-1.55, 3.35, 0.0), Vector3(0.9, 0.14, 16.5), 1.5) # Bright clinic reception glow
+	_add_box(b, "mat_glass_shopfront", Vector3(-0.85, 1.90, 0.0), Vector3(0.04, 3.40, 17.2), 1.5)
+	for mz in [-6.0, -1.2, 1.2, 6.0]:
+		_add_box(b, "mat_metal_steel", Vector3(-0.82, 1.90, mz), Vector3(0.08, 3.40, 0.07), 1.0)
+	_add_box(b, "mat_metal_steel", Vector3(-0.80, 1.20, -0.35), Vector3(0.05, 0.70, 0.04), 1.0)
+	_add_box(b, "mat_metal_steel", Vector3(-0.80, 1.20, 0.35), Vector3(0.05, 0.70, 0.04), 1.0)
+
+	# Clinic Fascia Signboard
+	_add_box(b, "mat_metal_dark", Vector3(0.08, 4.08, 0.0), Vector3(0.18, 1.15, 6.6), 1.0)
+	_add_sign_quad_x(b, "mat_sign_apex", Vector3(0.18, 4.08, 0.0), 6.4, 1.06, 1.0)
+
+	# --- UPPER 4 COMMERCIAL OFFICE FLOORS (Y = 4.5, 7.8, 11.1, 14.4; 3.3m each) ---
+	var bay_centers := [-7.5, -2.5, 2.5, 7.5]
+	for f in range(4):
+		var fy := 4.5 + float(f) * 3.3
+		# Crisp horizontal spandrel ledge
+		_add_box(b, "mat_granite_dark", Vector3(-0.08, fy + 0.32, 0.0), Vector3(0.45, 0.64, 20.1), 2.5)
+		for bi in range(4):
+			var bz: float = bay_centers[bi]
+			var is_cool := ((f * 3 + bi) % 2 == 0)
+			var int_mat := "mat_interior_cool_lit" if is_cool else "mat_interior_dark"
+			_add_recessed_window_bay(b, 0.0, dir, bz, 5.0, fy, 3.3, 3.6, 2.1, 0.64, 0.42,
+				"mat_plaster_slate", "mat_metal_dark", int_mat, false, true)
+		# Projecting vertical architectural sun-breaker fins between every bay
+		for fz in [-10.0, -5.0, 0.0, 5.0, 10.0]:
+			_add_box(b, "mat_metal_dark", Vector3(0.18, fy + 1.65, fz), Vector3(0.36, 3.3, 0.14), 1.0)
+
+	# --- ROOFTOP & RECESSED HVAC PENTHOUSE (Y = 17.7m) ---
+	_add_box(b, "mat_plaster_slate", Vector3(-0.20, 18.2, 0.0), Vector3(0.40, 1.0, 20.0), 2.5)
+	_add_box(b, "mat_sandstone", Vector3(-0.20, 18.74, 0.0), Vector3(0.48, 0.10, 20.1), 2.0)
+	_add_box(b, "mat_plaster_slate", Vector3(-12.80, 18.2, 0.0), Vector3(0.40, 1.0, 20.0), 2.5)
+	_add_box(b, "mat_plaster_slate", Vector3(-6.5, 18.2, -9.80), Vector3(12.2, 1.0, 0.40), 2.5)
+	_add_box(b, "mat_plaster_slate", Vector3(-6.5, 18.2, 9.80), Vector3(12.2, 1.0, 0.40), 2.5)
+	# Mechanical Penthouse
+	_add_box(b, "mat_metal_dark", Vector3(-6.5, 19.0, 0.0), Vector3(5.2, 2.6, 8.4), 2.0)
+	_add_box(b, "mat_metal_steel", Vector3(-3.88, 19.1, 0.0), Vector3(0.06, 1.6, 6.2), 1.0)
+
+	# South corner return windows (Z = +10.0, facing +Z cross-street)
+	for f in range(4):
+		var fy := 4.5 + float(f) * 3.3
+		_add_box(b, "mat_granite_dark", Vector3(-6.5, fy + 0.32, 10.06), Vector3(13.1, 0.64, 0.16), 2.5)
+		for wx in [-3.5, -8.5]:
+			_add_box(b, "mat_metal_dark", Vector3(wx, fy + 1.69, 10.02), Vector3(3.2, 2.0, 0.08), 1.0)
+			_add_box(b, "mat_interior_cool_lit" if (f % 2 == 1) else "mat_interior_dark", Vector3(wx, fy + 1.69, 10.05), Vector3(3.0, 1.8, 0.04), 1.0)
+
+	var mi := MeshInstance3D.new()
+	mi.name = "BuildingMesh"
+	mi.mesh = _commit_and_save_mesh(b, "building_02_apex")
+	root.add_child(mi)
+	_save_scene(root, SCENE_BLDG_DIR + "building_02_apex.tscn")
+
+
+# =============================================================================
+# BUILDING 3: SHARMA CHAI & HERITAGE SHOPHOUSE (3 Stories, East Side North)
+# Local origin at street front center (X = 0, Y = 0), facing -X!
+# Footprint: Z in [-10, +10] (20m wide), X in [0, +11.5] (11.5m deep).
+# =============================================================================
+
+func _build_building_03_sharma() -> void:
+	var b := {}
+	var root := Node3D.new()
+	root.name = "Building_03_SharmaChai"
+	var body := StaticBody3D.new()
+	body.name = "BuildingCollision"
+	root.add_child(body)
+
+	var dir := -1.0 # Facing -X!
+	var total_h := 10.4
+	# Core mass set back 1.4m on GF and 0.35m on upper floors
+	_add_box(b, "mat_sandstone", Vector3(6.45, 1.9, 0.0), Vector3(10.1, 3.8, 20.0), 2.5)
+	_add_box(b, "mat_brick_heritage", Vector3(5.95, 7.1, 0.0), Vector3(11.1, 6.6, 20.0), 2.2)
+	_add_collider(body, Vector3(5.75, total_h * 0.5, 0.0), Vector3(11.5, total_h, 20.0))
+
+	# --- GROUND FLOOR (0.0m to 3.8m): Veranda plinth, striped awning, chai counter, shutter bay ---
+	_add_box(b, "mat_sandstone", Vector3(0.45, 0.09, 0.0), Vector3(1.8, 0.18, 20.0), 2.0)
+	for cz in [-9.4, 0.0, 9.4]:
+		_add_box(b, "mat_sandstone", Vector3(0.35, 1.9, cz), Vector3(0.70, 3.8, 1.2), 2.0)
+	_add_box(b, "mat_sandstone", Vector3(0.35, 3.45, 0.0), Vector3(0.70, 0.70, 20.0), 2.0)
+
+	# North Bay: SHARMA CHAI & SNACKS open tea shopfront + veranda counter
+	_add_box(b, "mat_interior_warm_lit", Vector3(1.35, 2.85, -4.7), Vector3(0.8, 0.12, 7.6), 1.5)
+	_add_box(b, "mat_glass_shopfront", Vector3(0.68, 1.65, -4.7), Vector3(0.04, 2.95, 8.2), 1.5)
+	_add_box(b, "mat_wood_teak", Vector3(0.65, 1.65, -6.2), Vector3(0.08, 2.95, 0.08), 1.0)
+	_add_box(b, "mat_wood_teak", Vector3(0.65, 1.65, -3.2), Vector3(0.08, 2.95, 0.08), 1.0)
+
+	# Striped Red-Cream Fabric Awning protruding 1.65m over sidewalk (-X)
+	# Sloped canopy built cleanly via rotated angled beam/box strips or stepped prism
+	for step in range(8):
+		var frac := float(step) / 7.0
+		var ax := -0.05 - frac * 1.45
+		var ay := 3.05 - frac * 0.42
+		_add_box(b, "mat_awning_striped", Vector3(ax, ay, -4.7), Vector3(0.24, 0.05, 8.4), 1.2)
+	# Awning steel diagonal brace arms
+	for az in [-8.7, -4.7, -0.7]:
+		_add_tapered_cylinder(b, "mat_metal_dark", Vector3(-0.02, 2.25, az), Vector3(-1.35, 2.65, az), 0.025, 0.025, 6)
+
+	# Outdoor Tea Stall Counter & Stools on veranda (safe clearance at X = -0.55)
+	_add_box(b, "mat_wood_teak", Vector3(-0.48, 0.58, -5.8), Vector3(0.70, 0.85, 2.1), 1.0)
+	_add_box(b, "mat_metal_steel", Vector3(-0.48, 1.02, -5.8), Vector3(0.74, 0.04, 2.15), 1.0) # Steel prep top
+	_add_tapered_cylinder(b, "mat_metal_steel", Vector3(-0.45, 1.04, -5.3), Vector3(-0.45, 1.32, -5.3), 0.14, 0.12, 10) # Kettle
+	_add_tapered_cylinder(b, "mat_wood_teak", Vector3(-1.05, 0.18, -5.1), Vector3(-1.05, 0.56, -5.1), 0.18, 0.20, 10) # Stool 1
+	_add_tapered_cylinder(b, "mat_wood_teak", Vector3(-1.05, 0.18, -6.4), Vector3(-1.05, 0.56, -6.4), 0.18, 0.20, 10) # Stool 2
+	_add_collider(body, Vector3(-0.48, 0.58, -5.8), Vector3(0.75, 1.0, 2.15))
+
+	# Vintage Fascia Board above awning
+	_add_box(b, "mat_metal_dark", Vector3(-0.06, 3.55, -4.7), Vector3(0.16, 0.98, 6.2), 1.0)
+	_add_sign_quad_x(b, "mat_sign_sharma", Vector3(-0.15, 3.55, -4.7), 6.0, 0.90, -1.0)
+
+	# South Bay: Provisions bay with half-down corrugated shutter
+	_add_box(b, "mat_interior_warm_lit", Vector3(1.35, 2.85, 4.7), Vector3(0.8, 0.12, 7.6), 1.5)
+	_add_box(b, "mat_glass_shopfront", Vector3(0.68, 1.65, 4.7), Vector3(0.04, 2.95, 8.2), 1.5)
+	_add_box(b, "mat_shutter_steel", Vector3(0.55, 2.38, 4.7), Vector3(0.08, 1.50, 8.1), 1.4)
+
+	# --- UPPER 2 HERITAGE BRICK FLOORS (Y = 3.8, 7.1; 3.3m each) ---
+	var bay_centers := [-7.5, -2.5, 2.5, 7.5]
+	for f in range(2):
+		var fy := 3.8 + float(f) * 3.3
+		# Dressed sandstone belt molding
+		_add_box(b, "mat_sandstone", Vector3(-0.08, fy + 0.10, 0.0), Vector3(0.24, 0.22, 20.2), 2.0)
+		for bi in range(4):
+			var bz: float = bay_centers[bi]
+			var is_lit := ((f + bi) % 2 == 1)
+			var int_mat := "mat_interior_warm_lit" if is_lit else "mat_interior_dark"
+			_add_recessed_window_bay(b, 0.0, dir, bz, 5.0, fy, 3.3, 2.0, 1.95, 0.72, 0.36,
+				"mat_brick_heritage", "mat_wood_teak", int_mat, false, true)
+			# Sandstone window keystone & lintel trim
+			_add_box(b, "mat_sandstone", Vector3(-0.08, fy + 2.75, bz), Vector3(0.22, 0.22, 2.35), 1.5)
+			# Juliet wrought-iron window rail
+			_add_box(b, "mat_metal_dark", Vector3(-0.14, fy + 1.05, bz), Vector3(0.18, 0.58, 2.05), 1.0)
+
+	# --- HERITAGE ORNAMENTAL CORNICE & PARAPET (Y = 10.4m) ---
+	_add_box(b, "mat_sandstone", Vector3(-0.14, 10.45, 0.0), Vector3(0.42, 0.28, 20.3), 2.0)
+	_add_box(b, "mat_brick_heritage", Vector3(0.18, 11.0, 0.0), Vector3(0.36, 0.90, 20.0), 2.2)
+	_add_box(b, "mat_sandstone", Vector3(0.18, 11.49, 0.0), Vector3(0.44, 0.10, 20.1), 2.0)
+	_add_box(b, "mat_brick_heritage", Vector3(11.32, 11.0, 0.0), Vector3(0.36, 0.90, 20.0), 2.2)
+	_add_box(b, "mat_brick_heritage", Vector3(5.75, 11.0, -9.82), Vector3(11.0, 0.90, 0.36), 2.2)
+	_add_box(b, "mat_brick_heritage", Vector3(5.75, 11.0, 9.82), Vector3(11.0, 0.90, 0.36), 2.2)
+
+	# North corner return windows & belt courses (Z = -10.0)
+	for f in range(2):
+		var fy := 3.8 + float(f) * 3.3
+		_add_box(b, "mat_sandstone", Vector3(5.75, fy + 0.10, -10.05), Vector3(11.6, 0.22, 0.18), 2.0)
+		for wx in [3.2, 7.6]:
+			_add_box(b, "mat_wood_teak", Vector3(wx, fy + 1.70, -10.02), Vector3(1.8, 1.90, 0.08), 1.0)
+			_add_box(b, "mat_interior_warm_lit" if (f == 0) else "mat_interior_dark", Vector3(wx, fy + 1.70, -10.05), Vector3(1.6, 1.70, 0.04), 1.0)
+			_add_box(b, "mat_sandstone", Vector3(wx, fy + 2.75, -10.08), Vector3(2.1, 0.22, 0.18), 1.5)
+
+	var chai_light := OmniLight3D.new()
+	chai_light.name = "ChaiGlow"
+	chai_light.position = Vector3(-0.6, 2.55, -4.7)
+	chai_light.light_color = Color(1.0, 0.78, 0.48)
+	chai_light.light_energy = 1.8
+	chai_light.omni_range = 6.5
+	chai_light.shadow_enabled = false
+	chai_light.add_to_group("street_lights")
+	root.add_child(chai_light)
+
+	var mi := MeshInstance3D.new()
+	mi.name = "BuildingMesh"
+	mi.mesh = _commit_and_save_mesh(b, "building_03_sharma")
+	root.add_child(mi)
+	_save_scene(root, SCENE_BLDG_DIR + "building_03_sharma.tscn")
+
+
+# =============================================================================
+# BUILDING 4: NAGRIK URBAN BANK & CORPORATE ANNEX (4 Stories, East Side South)
+# Footprint: Z in [-10, +10] (20m wide), X in [0, +12.5] (12.5m deep), facing -X.
+# =============================================================================
+
+func _build_building_04_nagrik() -> void:
+	var b := {}
+	var root := Node3D.new()
+	root.name = "Building_04_NagrikBank"
+	var body := StaticBody3D.new()
+	body.name = "BuildingCollision"
+	root.add_child(body)
+
+	var dir := -1.0
+	var total_h := 14.6
+	_add_box(b, "mat_plaster_ochre", Vector3(6.95, 2.2, 0.0), Vector3(11.1, 4.4, 20.0), 3.0)
+	_add_box(b, "mat_plaster_ochre", Vector3(6.45, 9.5, 0.0), Vector3(12.1, 10.2, 20.0), 3.0)
+	_add_collider(body, Vector3(6.25, total_h * 0.5, 0.0), Vector3(12.5, total_h, 20.0))
+
+	# --- GROUND FLOOR (0.0m to 4.4m): Charcoal granite base, recessed Bank Lobby & 24x7 ATM ---
+	_add_box(b, "mat_granite_dark", Vector3(0.42, 0.10, 0.0), Vector3(1.5, 0.20, 20.0), 2.0)
+	for cz in [-9.2, -2.5, 3.8, 9.2]:
+		_add_box(b, "mat_granite_dark", Vector3(0.42, 2.2, cz), Vector3(0.84, 4.4, 1.3), 2.0)
+	_add_box(b, "mat_granite_dark", Vector3(0.42, 3.95, 0.0), Vector3(0.84, 0.90, 20.0), 2.0)
+
+	# Main Bank Hall Glass (Z in [-8.5, -3.2])
+	_add_box(b, "mat_interior_warm_lit", Vector3(1.38, 3.25, -5.8), Vector3(0.8, 0.12, 5.0), 1.5)
+	_add_box(b, "mat_glass_shopfront", Vector3(0.80, 1.85, -5.8), Vector3(0.04, 3.30, 5.4), 1.5)
+	_add_box(b, "mat_metal_steel", Vector3(0.76, 1.15, -5.5), Vector3(0.05, 0.65, 0.04), 1.0)
+	_add_box(b, "mat_metal_steel", Vector3(0.76, 1.15, -6.1), Vector3(0.05, 0.65, 0.04), 1.0)
+
+	# 24x7 ATM Vestibule Alcove (Z in [-1.8, +3.1]) with glowing ATM machine inside!
+	_add_box(b, "mat_interior_cool_lit", Vector3(1.38, 3.25, 0.65), Vector3(0.8, 0.12, 4.4), 1.5)
+	_add_box(b, "mat_metal_steel", Vector3(1.25, 0.85, 0.65), Vector3(0.65, 1.50, 0.78), 1.0) # ATM kiosk body
+	_add_box(b, "mat_atm_glow", Vector3(0.92, 1.15, 0.65), Vector3(0.03, 0.36, 0.48), 1.0) # Glowing ATM screen!
+	_add_box(b, "mat_glass_shopfront", Vector3(0.78, 1.85, 0.65), Vector3(0.04, 3.30, 5.0), 1.5)
+
+	# South Corporate Wing (Z in [+4.5, +8.5])
+	_add_box(b, "mat_interior_dark", Vector3(1.35, 1.85, 6.5), Vector3(0.8, 3.30, 4.2), 1.5)
+	_add_box(b, "mat_glass_reflective", Vector3(0.78, 1.85, 6.5), Vector3(0.04, 3.30, 4.2), 1.5)
+
+	# Bank Fascia Signboard
+	_add_box(b, "mat_metal_dark", Vector3(-0.08, 3.98, -2.5), Vector3(0.18, 1.15, 6.6), 1.0)
+	_add_sign_quad_x(b, "mat_sign_nagrik", Vector3(-0.18, 3.98, -2.5), 6.4, 1.06, -1.0)
+
+	# Wall-mounted Corner Security CCTV Camera
+	_add_box(b, "mat_metal_steel", Vector3(-0.22, 3.55, 3.8), Vector3(0.42, 0.10, 0.10), 1.0)
+	_add_box(b, "mat_ac_white", Vector3(-0.42, 3.52, 3.8), Vector3(0.28, 0.12, 0.14), 1.0)
+
+	# --- UPPER 3 CORPORATE OFFICE FLOORS (Y = 4.4, 7.8, 11.2; 3.4m each) ---
+	var bay_centers := [-7.5, -2.5, 2.5, 7.5]
+	for f in range(3):
+		var fy := 4.4 + float(f) * 3.4
+		_add_box(b, "mat_sandstone", Vector3(-0.05, fy + 0.10, 0.0), Vector3(0.18, 0.20, 20.1), 2.0)
+		for bi in range(4):
+			var bz: float = bay_centers[bi]
+			var is_lit := ((f + bi * 2) % 3 == 0)
+			var int_mat := "mat_interior_cool_lit" if is_lit else "mat_interior_dark"
+			_add_recessed_window_bay(b, 0.0, dir, bz, 5.0, fy, 3.4, 3.0, 2.0, 0.72, 0.38,
+				"mat_plaster_ochre", "mat_metal_dark", int_mat, false, true)
+
+	# --- ROOFTOP & TELECOM MAST (Y = 14.6m) ---
+	_add_box(b, "mat_plaster_ochre", Vector3(0.20, 15.15, 0.0), Vector3(0.40, 1.1, 20.0), 2.5)
+	_add_box(b, "mat_sandstone", Vector3(0.20, 15.74, 0.0), Vector3(0.48, 0.10, 20.1), 2.0)
+	_add_box(b, "mat_plaster_ochre", Vector3(12.30, 15.15, 0.0), Vector3(0.40, 1.1, 20.0), 2.5)
+	_add_box(b, "mat_plaster_ochre", Vector3(6.25, 15.15, -9.80), Vector3(11.7, 1.1, 0.40), 2.5)
+	_add_box(b, "mat_plaster_ochre", Vector3(6.25, 15.15, 9.80), Vector3(11.7, 1.1, 0.40), 2.5)
+	# Elevator machine room & Comms Mast
+	_add_box(b, "mat_plaster_slate", Vector3(6.0, 15.9, -3.5), Vector3(4.0, 2.6, 4.4), 2.5)
+	_add_tapered_cylinder(b, "mat_metal_steel", Vector3(6.0, 17.2, -3.5), Vector3(6.0, 21.8, -3.5), 0.10, 0.04, 8)
+	_add_box(b, "mat_metal_steel", Vector3(6.0, 20.2, -3.5), Vector3(0.08, 0.08, 1.4), 1.0)
+	_add_box(b, "mat_beacon_red", Vector3(6.0, 21.9, -3.5), Vector3(0.18, 0.24, 0.18), 1.0)
+
+	# South corner return windows (Z = +10.0)
+	for f in range(3):
+		var fy := 4.4 + float(f) * 3.4
+		_add_box(b, "mat_sandstone", Vector3(6.25, fy + 0.10, 10.04), Vector3(12.6, 0.20, 0.14), 2.0)
+		for wx in [3.5, 8.5]:
+			_add_box(b, "mat_metal_dark", Vector3(wx, fy + 1.72, 10.02), Vector3(2.8, 1.95, 0.08), 1.0)
+			_add_box(b, "mat_interior_cool_lit" if (f == 1) else "mat_interior_dark", Vector3(wx, fy + 1.72, 10.05), Vector3(2.6, 1.75, 0.04), 1.0)
+
+	var atm_light := OmniLight3D.new()
+	atm_light.name = "AtmGlow"
+	atm_light.position = Vector3(-0.5, 2.4, 0.65)
+	atm_light.light_color = Color(0.55, 0.85, 1.0)
+	atm_light.light_energy = 1.5
+	atm_light.omni_range = 6.0
+	atm_light.shadow_enabled = false
+	atm_light.add_to_group("street_lights")
+	root.add_child(atm_light)
+
+	var mi := MeshInstance3D.new()
+	mi.name = "BuildingMesh"
+	mi.mesh = _commit_and_save_mesh(b, "building_04_nagrik")
+	root.add_child(mi)
+	_save_scene(root, SCENE_BLDG_DIR + "building_04_nagrik.tscn")

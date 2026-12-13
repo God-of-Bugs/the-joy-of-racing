@@ -1,7 +1,6 @@
-# street_lighting_controller.gd
-# Completely isolated Day / Sunset / Night atmosphere & lighting controller
-# for the NEXUS CITY single-street prototype (no dependency on addons/nexus_city).
-class_name StreetLightingController
+## Racing-owned Day / Sunset / Night atmosphere & lighting controller base.
+## Isolated from legacy scene/nexus_street/scripts/ while keeping active shared materials.
+class_name StreetLightingBase
 extends Node
 
 enum Preset { DAY, SUNSET, NIGHT }
@@ -16,7 +15,7 @@ var current_preset_name: String = "Daylight"
 var current_night_factor: float = 0.0
 var _debug_hotkeys_active: bool = false
 
-const MAT_DIR := "res://scene/nexus_street/materials/"
+const SHARED_MAT_DIR := "res://scene/nexus_street/materials/"
 
 var _mat_lamp: StandardMaterial3D
 var _mat_warm: StandardMaterial3D
@@ -32,18 +31,17 @@ func _ready() -> void:
 	if not sun_light:
 		sun_light = get_parent().get_node_or_null("DirectionalLight3D") as DirectionalLight3D
 
-	_mat_lamp = load(MAT_DIR + "mat_lamp_lens.tres")
-	_mat_warm = load(MAT_DIR + "mat_interior_warm_lit.tres")
-	_mat_cool = load(MAT_DIR + "mat_interior_cool_lit.tres")
-	_mat_atm = load(MAT_DIR + "mat_atm_glow.tres")
-	_mat_beacon = load(MAT_DIR + "mat_beacon_red.tres")
+	_mat_lamp = load(SHARED_MAT_DIR + "mat_lamp_lens.tres")
+	_mat_warm = load(SHARED_MAT_DIR + "mat_interior_warm_lit.tres")
+	_mat_cool = load(SHARED_MAT_DIR + "mat_interior_cool_lit.tres")
+	_mat_atm = load(SHARED_MAT_DIR + "mat_atm_glow.tres")
+	_mat_beacon = load(SHARED_MAT_DIR + "mat_beacon_red.tres")
 	for sign_name: String in [
 		"mat_sign_verma", "mat_sign_apex", "mat_sign_sharma", "mat_sign_nagrik",
 		"mat_sign_spice_cafe", "mat_sign_shanti_medical", "mat_sign_metro_hardware",
-		"mat_sign_bazaar_textiles", "mat_sign_nexus_fincorp", "mat_sign_indra_infotech",
-		"mat_sign_civic_hall", "mat_sign_bus_stop"
+		"mat_sign_nexus_fincorp", "mat_sign_indra_infotech"
 	]:
-		var sp: String = MAT_DIR + sign_name + ".tres"
+		var sp: String = SHARED_MAT_DIR + sign_name + ".tres"
 		if ResourceLoader.exists(sp):
 			_sign_mats.append(load(sp))
 

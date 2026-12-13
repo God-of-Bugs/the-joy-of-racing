@@ -115,7 +115,7 @@ text = "OPEN-WORLD STREET RACING & GROUNDED COMBAT"
 layout_mode = 2
 theme_override_colors/font_color = Color(0.96, 0.97, 0.99, 1)
 theme_override_font_sizes/font_size = 34
-text = "THE LAST MOVE"
+text = "THE JOY OF RACING"
 
 [node name="Tagline" type="Label" parent="SafeMargin/LayoutSplit/LeftPane/Margin/VBox"]
 layout_mode = 2
@@ -191,7 +191,7 @@ theme_override_constants/separation = 12
 layout_mode = 2
 theme_override_colors/font_color = Color(0.95, 0.65, 0.2, 1)
 theme_override_font_sizes/font_size = 11
-text = "STAGE 1 // CLEAN URBAN FOUNDATION"
+text = "NAYAGARH // DOWNTOWN DISTRICT"
 
 [node name="InfoTitle" type="Label" parent="SafeMargin/LayoutSplit/RightPane/Margin/VBox"]
 layout_mode = 2
@@ -214,16 +214,16 @@ layout_mode = 2
 layout_mode = 2
 theme_override_colors/font_color = Color(0.35, 0.82, 0.95, 1)
 theme_override_font_sizes/font_size = 12
-text = "ACTIVE BUILD MODULES"
+text = "NAYAGARH HIGHLIGHTS"
 
 [node name="RoadmapList" type="Label" parent="SafeMargin/LayoutSplit/RightPane/Margin/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.72, 0.8, 0.88, 0.92)
 theme_override_font_sizes/font_size = 13
-text = "- Playable 5x5 block city free of detective triggers or Reserve lockouts
+text = "- Connected Nayagarh Downtown avenue, intersections & dense side streets
 - Seamless third-person movement & vehicle driving ([E] enter/exit)
-- Five district beacons mapped for Stage 2 Races & Stage 3 1v1 Arena
-- Isolated user://street_settings.cfg preferences & audio/camera controls"
+- Five district beacons across Vikas Marg & adjacent blocks
+- Persistent audio, camera, display & VSync settings"
 autowrap_mode = 3
 
 [node name="OverlayCenter" type="CenterContainer" parent="."]
@@ -319,6 +319,20 @@ size_flags_horizontal = 3
 [node name="FullscreenCheck" type="CheckButton" parent="OverlayCenter/SettingsPanel/Margin/VBox"]
 layout_mode = 2
 text = "Fullscreen Window"
+
+[node name="VsyncRow" type="HBoxContainer" parent="OverlayCenter/SettingsPanel/Margin/VBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="OverlayCenter/SettingsPanel/Margin/VBox/VsyncRow"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+text = "VSync"
+
+[node name="VsyncSelect" type="OptionButton" parent="OverlayCenter/SettingsPanel/Margin/VBox/VsyncRow"]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Enable or disable vertical sync (Off recommended for Intel UHD)"
 
 [node name="CloseBtn" type="Button" parent="OverlayCenter/SettingsPanel/Margin/VBox"]
 layout_mode = 2

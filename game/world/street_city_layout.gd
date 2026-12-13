@@ -79,6 +79,10 @@ static func world_to_chunk(pos: Vector3) -> Vector2i:
 	)
 
 
+static func chunk_to_world_center(chunk: Vector2i) -> Vector3:
+	return Vector3(float(chunk.x) * CHUNK_SIZE, 0.0, float(chunk.y) * CHUNK_SIZE)
+
+
 static func get_zone_info(world_pos: Vector3) -> Dictionary:
 	var c := world_to_chunk(world_pos)
 	if abs(c.x) > CITY_HALF_EXTENT_X or abs(c.y) > CITY_HALF_EXTENT_Z:

@@ -1,7 +1,7 @@
-## Nayagarh Downtown city chunk streamer extending NexusCityStreamer.
-## Reuses the existing streaming loop, hysteresis, deferred unload & light culling.
+## Nayagarh Downtown city chunk streamer extending StreetCityStreamerBase.
+## Uses Racing-owned chunk streaming, hysteresis, deferred unload & light culling.
 class_name NayagarhCityStreamer
-extends "res://scene/nexus_street/scripts/nexus_city_streamer.gd"
+extends "res://game/world/street_city_streamer_base.gd"
 
 const Catalog := preload("res://game/world/downtown/nayagarh_downtown_catalog.gd")
 const CityLayout := preload("res://game/world/street_city_layout.gd")

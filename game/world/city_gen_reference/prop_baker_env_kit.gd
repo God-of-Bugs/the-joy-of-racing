@@ -1,8 +1,8 @@
-# nexus_city_env_kit.gd
+﻿# nexus_city_env_kit.gd
 # Lightweight cached environmental-storytelling & urban-utilization prop builders
-# for NexusCityStreamer. Pre-bakes multi-part static props into shared ArrayMeshes
+# Reference prop baker (isolated from runtime until future districts adopt it). Pre-bakes multi-part static props into shared ArrayMeshes
 # grouped by material surface with shadow casting disabled for Intel UHD performance.
-class_name NexusCityEnvKit
+class_name CityGenPropBakerRef
 extends RefCounted
 
 const MAT_DIR := "res://scene/nexus_street/materials/"
@@ -135,12 +135,6 @@ func preload_resources() -> void:
 		for wz in [-1.32, 1.32]:
 			base_car_parts.append({"m": _cyl(0.32, 0.32, 0.22, 10), "mat": "curb_black", "p": Vector3(wx, 0.32, wz), "r": Vector3(0.0, 0.0, PI * 0.5)})
 	_meshes["civilian_car"] = _bake_parts(base_car_parts)
-
-	var cruiser_parts := base_car_parts.duplicate()
-	cruiser_parts.append({"m": _box(Vector3(1.10, 0.09, 0.22)), "mat": "metal_dark", "p": Vector3(0.0, 1.34, 0.05)})
-	cruiser_parts.append({"m": _box(Vector3(0.45, 0.10, 0.24)), "mat": "beacon_red", "p": Vector3(-0.30, 1.36, 0.05)})
-	cruiser_parts.append({"m": _box(Vector3(0.45, 0.10, 0.24)), "mat": "blue_led", "p": Vector3(0.30, 1.36, 0.05)})
-	_meshes["security_cruiser"] = _bake_parts(cruiser_parts)
 
 	var van_parts: Array = [
 		{"m": _box(Vector3(2.05, 0.65, 4.95)), "mat": "van_body", "p": Vector3(0.0, 0.58, 0.0)},
@@ -288,9 +282,8 @@ func add_planter_box(parent: Node3D, pos: Vector3) -> void:
 	_spawn_mesh_prop(parent, "planter", pos, 0.0, 85.0, "planter", Vector3(0.0, 0.50, 0.0))
 
 
-func add_parked_patrol_cruiser(parent: Node3D, pos: Vector3, rot_y: float = 0.0, is_security: bool = true) -> void:
-	var mk := "security_cruiser" if is_security else "civilian_car"
-	_spawn_mesh_prop(parent, mk, pos, rot_y, 105.0, "car", Vector3(0.0, 0.725, 0.0))
+func add_parked_civilian_car(parent: Node3D, pos: Vector3, rot_y: float = 0.0) -> void:
+	_spawn_mesh_prop(parent, "civilian_car", pos, rot_y, 105.0, "car", Vector3(0.0, 0.725, 0.0))
 
 
 func add_parked_transit_van(parent: Node3D, pos: Vector3, rot_y: float = 0.0) -> void:

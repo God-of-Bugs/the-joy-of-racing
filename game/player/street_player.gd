@@ -1,5 +1,5 @@
 ## Decoupled third-person on-foot controller for Stage 1 Street City.
-## Reuses locomotion, crouch, stair step-up, shoulder camera smoothing, and PlayerAnimationController
+## Reuses locomotion, crouch, stair step-up, shoulder camera smoothing, and StreetPlayerAnimationController
 ## with zero dependencies on legacy detective autoloads or investigation UI.
 class_name StreetPlayer
 extends CharacterBody3D
@@ -28,10 +28,10 @@ const INTERACTION_COOLDOWN := 0.35
 @onready var model: Node3D = $Model
 @onready var interact_area: Area3D = $Model/InteractArea
 @onready var prompt_label: Label = $CanvasLayer/PromptLabel
-@onready var anim_controller: PlayerAnimationController = get_node_or_null("AnimationController") as PlayerAnimationController
+@onready var anim_controller: StreetPlayerAnimationController = get_node_or_null("AnimationController") as StreetPlayerAnimationController
 @onready var body_col: CollisionShape3D = get_node_or_null("CollisionShape3D") as CollisionShape3D
 
-var current_interactable: Interactable = null
+var current_interactable: StreetInteractable = null
 var control_enabled: bool = true
 var is_crouching: bool = false
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
@@ -403,11 +403,11 @@ func _update_character_animation(delta: float) -> void:
 
 
 func _update_interactable() -> void:
-	var closest: Interactable = null
+	var closest: StreetInteractable = null
 	var best := INF
 	for a in interact_area.get_overlapping_areas():
-		if a is Interactable:
-			var candidate := a as Interactable
+		if a is StreetInteractable:
+			var candidate := a as StreetInteractable
 			if not candidate.prompt_text.is_empty():
 				var d := global_position.distance_to(a.global_position)
 				if d < best and d <= 2.8 and _has_line_of_sight(candidate):
@@ -417,7 +417,7 @@ func _update_interactable() -> void:
 	prompt_label.text = ("[E] " + closest.prompt_text) if (closest and not closest.prompt_text.is_empty()) else ""
 
 
-func _has_line_of_sight(target: Interactable) -> bool:
+func _has_line_of_sight(target: StreetInteractable) -> bool:
 	if not is_inside_tree() or not target or not target.is_inside_tree():
 		return false
 	var space := get_world_3d().direct_space_state
