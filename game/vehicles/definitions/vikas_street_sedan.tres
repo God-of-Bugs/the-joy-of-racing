@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="VehicleDefinition" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/vehicles/vehicle_definition.gd" id="1_vdef"]
+[ext_resource type="PackedScene" path="res://game/vehicles/street_vehicle.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_vdef")
+vehicle_id = "vikas_street_sedan"
+display_name = "Vikas Street Sedan"
+manufacturer = "Vikas Auto Works"
+tagline = "Balanced Nayagarh urban sedan built for dense avenues and street circuits."
+vehicle_class = 0
+vehicle_scene = ExtResource("2_scene")
+default_paint_color = Color(0.11, 0.13, 0.16, 1)
+max_forward_speed = 26.5
+max_reverse_speed = 8.0
+accel_rate = 16.0
+reverse_accel_rate = 9.0
+brake_rate = 28.0
+handbrake_rate = 31.0
+coast_drag = 2.1
+max_steer_rad = 0.44
+steer_speed = 6.2
+steer_return_speed = 10.0
+turn_response = 1.88
+high_speed_turn_response = 0.86
+yaw_damping = 12.0
+handbrake_turn_boost = 1.18
+lateral_grip = 18.5
+handbrake_lateral_grip = 9.2
+reverse_engage_delay = 0.25
+max_exit_speed = 1.6
+rating_top_speed = 0.65
+rating_acceleration = 0.62
+rating_handling = 0.68
+rating_braking = 0.70
+price_credits = 0
+unlocked_by_default = true

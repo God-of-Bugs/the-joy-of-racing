@@ -1,0 +1,186 @@
+## Standalone Player Profile Persistence (`user://player_profile.cfg`).
+## Stores selected vehicle, owned starter roster, and optional paint overrides using ConfigFile,
+## mirroring StreetSettings CLI safety without requiring any global autoload.
+class_name PlayerProfile
+extends RefCounted
+
+const VehicleCatalogScript := preload("res://game/vehicles/vehicle_catalog.gd")
+
+const PROFILE_PATH := "user://player_profile.cfg"
+const DEFAULT_VEHICLE_ID := VehicleCatalogScript.DEFAULT_VEHICLE_ID
+
+static var selected_vehicle_id: String = DEFAULT_VEHICLE_ID
+static var owned_vehicle_ids: Array[String] = []
+static var vehicle_paints: Dictionary = {} # String vehicle_id -> Color
+static var _loaded: bool = false
+
+
+static func is_automated_cli() -> bool:
+	var args := OS.get_cmdline_args() + OS.get_cmdline_user_args()
+	for a in args:
+		if a == "--script" or a == "--smoke-test" or a == "--perf-check":
+			return true
+	return false
+
+
+static func reset_to_defaults() -> void:
+	selected_vehicle_id = DEFAULT_VEHICLE_ID
+	owned_vehicle_ids.clear()
+	for vid in VehicleCatalogScript.get_vehicle_ids():
+		var vdef := VehicleCatalogScript.find_definition(vid)
+		if vdef and vdef.unlocked_by_default and not owned_vehicle_ids.has(vid):
+			owned_vehicle_ids.append(vid)
+	if not owned_vehicle_ids.has(DEFAULT_VEHICLE_ID) and VehicleCatalogScript.has_vehicle(DEFAULT_VEHICLE_ID):
+		owned_vehicle_ids.insert(0, DEFAULT_VEHICLE_ID)
+	if not owned_vehicle_ids.has(selected_vehicle_id):
+		selected_vehicle_id = owned_vehicle_ids[0] if not owned_vehicle_ids.is_empty() else DEFAULT_VEHICLE_ID
+	vehicle_paints.clear()
+	_loaded = true
+
+
+static func load_profile() -> bool:
+	if is_automated_cli():
+		reset_to_defaults()
+		return false
+	return load_from_path(PROFILE_PATH)
+
+
+static func save_profile() -> bool:
+	if is_automated_cli():
+		return false
+	return save_to_path(PROFILE_PATH)
+
+
+static func load_from_path(path: String, force_io: bool = false) -> bool:
+	if is_automated_cli() and not force_io:
+		reset_to_defaults()
+		return false
+
+	reset_to_defaults()
+	var cfg := ConfigFile.new()
+	if cfg.load(path) != OK:
+		return false
+
+	# Validate owned_vehicle_ids against VehicleCatalog and deduplicate
+	var raw_owned: Variant = cfg.get_value("garage", "owned_vehicle_ids", [])
+	var parsed_owned: Array[String] = []
+	if raw_owned is Array or raw_owned is PackedStringArray:
+		for item in raw_owned:
+			if not (item is String or item is StringName):
+				continue
+			var clean_id := String(item).strip_edges()
+			if clean_id.is_empty():
+				continue
+			if VehicleCatalogScript.has_vehicle(clean_id) and not parsed_owned.has(clean_id):
+				parsed_owned.append(clean_id)
+
+	if not parsed_owned.is_empty():
+		if not parsed_owned.has(DEFAULT_VEHICLE_ID) and VehicleCatalogScript.has_vehicle(DEFAULT_VEHICLE_ID):
+			parsed_owned.insert(0, DEFAULT_VEHICLE_ID)
+		owned_vehicle_ids = parsed_owned
+
+	# Validate selected_vehicle_id against catalog and owned list
+	var raw_sel: Variant = cfg.get_value("garage", "selected_vehicle_id", DEFAULT_VEHICLE_ID)
+	if raw_sel is String or raw_sel is StringName:
+		var cand_id := String(raw_sel).strip_edges()
+		if VehicleCatalogScript.has_vehicle(cand_id) and owned_vehicle_ids.has(cand_id):
+			selected_vehicle_id = cand_id
+		else:
+			selected_vehicle_id = DEFAULT_VEHICLE_ID
+	else:
+		selected_vehicle_id = DEFAULT_VEHICLE_ID
+
+	# Validate optional saved paint colors
+	var raw_paints: Variant = cfg.get_value("garage", "vehicle_paints", {})
+	var clean_paints: Dictionary = {}
+	if raw_paints is Dictionary:
+		for k in raw_paints.keys():
+			if not (k is String or k is StringName):
+				continue
+			var vid := String(k).strip_edges()
+			if not VehicleCatalogScript.has_vehicle(vid):
+				continue
+			var pv: Variant = raw_paints[k]
+			if pv is Color:
+				clean_paints[vid] = pv
+			elif pv is String and Color.html_is_valid(String(pv)):
+				clean_paints[vid] = Color.html(String(pv))
+	vehicle_paints = clean_paints
+	_loaded = true
+	return true
+
+
+static func save_to_path(path: String, force_io: bool = false) -> bool:
+	if is_automated_cli() and not force_io:
+		return false
+	if not _loaded:
+		reset_to_defaults()
+	_sanitize_state()
+
+	var cfg := ConfigFile.new()
+	cfg.set_value("garage", "selected_vehicle_id", selected_vehicle_id)
+	cfg.set_value("garage", "owned_vehicle_ids", PackedStringArray(owned_vehicle_ids))
+
+	var serialized_paints := {}
+	for k in vehicle_paints.keys():
+		var col: Variant = vehicle_paints[k]
+		if col is Color:
+			serialized_paints[String(k)] = col as Color
+	cfg.set_value("garage", "vehicle_paints", serialized_paints)
+
+	return cfg.save(path) == OK
+
+
+static func _sanitize_state() -> void:
+	var valid_owned: Array[String] = []
+	for item in owned_vehicle_ids:
+		var vid := String(item).strip_edges()
+		if VehicleCatalogScript.has_vehicle(vid) and not valid_owned.has(vid):
+			valid_owned.append(vid)
+	if valid_owned.is_empty():
+		for vid in VehicleCatalogScript.get_vehicle_ids():
+			var vdef := VehicleCatalogScript.find_definition(vid)
+			if vdef and vdef.unlocked_by_default and not valid_owned.has(vid):
+				valid_owned.append(vid)
+	if not valid_owned.has(DEFAULT_VEHICLE_ID) and VehicleCatalogScript.has_vehicle(DEFAULT_VEHICLE_ID):
+		valid_owned.insert(0, DEFAULT_VEHICLE_ID)
+	owned_vehicle_ids = valid_owned
+
+	if not VehicleCatalogScript.has_vehicle(selected_vehicle_id) or not owned_vehicle_ids.has(selected_vehicle_id):
+		selected_vehicle_id = DEFAULT_VEHICLE_ID
+
+
+static func select_vehicle(vehicle_id: String) -> bool:
+	if not _loaded:
+		reset_to_defaults()
+	var clean_id := vehicle_id.strip_edges()
+	if not VehicleCatalogScript.has_vehicle(clean_id) or not owned_vehicle_ids.has(clean_id):
+		return false
+	selected_vehicle_id = clean_id
+	return true
+
+
+static func get_selected_definition() -> VehicleDefinition:
+	if not _loaded:
+		reset_to_defaults()
+	return VehicleCatalogScript.get_definition(selected_vehicle_id)
+
+
+static func set_vehicle_paint(vehicle_id: String, color: Color) -> bool:
+	if not _loaded:
+		reset_to_defaults()
+	var clean_id := vehicle_id.strip_edges()
+	if not VehicleCatalogScript.has_vehicle(clean_id):
+		return false
+	vehicle_paints[clean_id] = color
+	return true
+
+
+static func get_vehicle_paint(vehicle_id: String) -> Color:
+	if not _loaded:
+		reset_to_defaults()
+	var clean_id := vehicle_id.strip_edges()
+	if vehicle_paints.has(clean_id) and vehicle_paints[clean_id] is Color:
+		return vehicle_paints[clean_id] as Color
+	var vdef := VehicleCatalogScript.get_definition(clean_id)
+	return vdef.default_paint_color if vdef else Color(0.11, 0.13, 0.16, 1.0)
