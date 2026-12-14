@@ -6,6 +6,7 @@ extends CharacterBody3D
 const StreetSettings := preload("res://game/core/street_settings.gd")
 const StreetInput := preload("res://game/core/street_input.gd")
 const StreetHorn := preload("res://game/vehicles/street_horn.gd")
+const VehicleDefScript := preload("res://game/vehicles/vehicle_definition.gd")
 
 signal driver_entered(driver: Node3D)
 signal driver_exited(driver: Node3D)
@@ -36,6 +37,7 @@ signal notice_requested(message: String)
 @export var camera_mouse_sens: float = 0.002
 
 @export_group("AI & Appearance")
+@export var vehicle_definition: VehicleDefinition = null
 @export var ai_controlled: bool = false
 @export var body_paint_color: Color = Color(-1.0, -1.0, -1.0, 1.0)
 
@@ -92,6 +94,8 @@ var _last_toggle_time: float = -10.0
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 var _tail_mat: StandardMaterial3D = null
 var _headlight_mats: Array[StandardMaterial3D] = []
+var _paint_mat: StandardMaterial3D = null
+var _has_explicit_definition_call: bool = false
 var _last_lights_occupied: int = -1
 var _last_lights_braking: int = -1
 var _ground_ray_query: PhysicsRayQueryParameters3D = null
@@ -105,6 +109,7 @@ func _exit_tree() -> void:
 	_ray_excl.clear()
 	_headlight_mats.clear()
 	_tail_mat = null
+	_paint_mat = null
 
 
 func _ready() -> void:
@@ -157,7 +162,12 @@ func _ready() -> void:
 		horn_node = StreetHorn.new()
 		add_child(horn_node)
 
-	_apply_body_paint_color()
+	if _has_explicit_definition_call:
+		_apply_body_paint_color()
+	elif vehicle_definition != null:
+		apply_vehicle_definition(vehicle_definition, body_paint_color.r < 0.0)
+	else:
+		_apply_body_paint_color()
 	if ai_controlled:
 		set_ai_controlled(true)
 
@@ -165,20 +175,58 @@ func _ready() -> void:
 	_update_lights(false)
 
 
+func apply_vehicle_definition(definition: VehicleDefinition, apply_default_paint: bool = true) -> bool:
+	if definition == null or not definition.is_valid_definition():
+		push_warning("[StreetVehicle] Ignored null or invalid VehicleDefinition.")
+		return false
+	vehicle_definition = definition
+	_has_explicit_definition_call = true
+	max_forward_speed = definition.max_forward_speed
+	max_reverse_speed = definition.max_reverse_speed
+	accel_rate = definition.accel_rate
+	reverse_accel_rate = definition.reverse_accel_rate
+	brake_rate = definition.brake_rate
+	handbrake_rate = definition.handbrake_rate
+	coast_drag = definition.coast_drag
+	max_steer_rad = definition.max_steer_rad
+	steer_speed = definition.steer_speed
+	steer_return_speed = definition.steer_return_speed
+	turn_response = definition.turn_response
+	high_speed_turn_response = definition.high_speed_turn_response
+	yaw_damping = definition.yaw_damping
+	handbrake_turn_boost = definition.handbrake_turn_boost
+	lateral_grip = definition.lateral_grip
+	handbrake_lateral_grip = definition.handbrake_lateral_grip
+	reverse_engage_delay = definition.reverse_engage_delay
+	max_exit_speed = definition.max_exit_speed
+	if apply_default_paint:
+		body_paint_color = definition.default_paint_color
+	if is_node_ready():
+		_apply_body_paint_color()
+	return true
+
+
 func _apply_body_paint_color() -> void:
 	if body_paint_color.r < 0.0 or not chassis_visual:
 		return
 	var lower := chassis_visual.get_node_or_null("LowerHull") as MeshInstance3D
-	if not lower or not lower.get_active_material(0):
+	if not lower:
 		return
-	var paint_mat := lower.get_active_material(0).duplicate() as StandardMaterial3D
-	if not paint_mat:
-		return
-	paint_mat.albedo_color = body_paint_color
-	for part_name in ["LowerHull", "HoodSlope", "TrunkDeck", "B_Pillar", "CabinRoof", "Mirror_L", "Mirror_R"]:
+	if _paint_mat == null:
+		var base_mat := lower.get_active_material(0)
+		if not base_mat:
+			return
+		_paint_mat = base_mat.duplicate() as StandardMaterial3D
+		if not _paint_mat:
+			return
+	_paint_mat.albedo_color = body_paint_color
+	for part_name in ["LowerHull", "HoodSlope", "TrunkDeck", "B_Pillar", "CabinRoof"]:
 		var mi := chassis_visual.get_node_or_null(part_name) as MeshInstance3D
 		if mi:
-			mi.material_override = paint_mat
+			mi.material_override = _paint_mat
+	for child in chassis_visual.get_children():
+		if child is MeshInstance3D and child.is_in_group("vehicle_paint_part"):
+			(child as MeshInstance3D).material_override = _paint_mat
 
 
 func set_ai_controlled(enabled: bool) -> void:

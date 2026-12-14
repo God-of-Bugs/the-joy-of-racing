@@ -1,0 +1,303 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/vehicles/street_vehicle.tscn" id="1_base"]
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_coupe_body"]
+points = PackedVector3Array(-0.66, -0.26, -2.26, 0.66, -0.26, -2.26, 0.94, -0.26, -1.88, 0.94, -0.26, 1.88, 0.66, -0.26, 2.26, -0.66, -0.26, 2.26, -0.94, -0.26, 1.88, -0.94, -0.26, -1.88, -0.66, 0.24, -2.26, 0.66, 0.24, -2.26, 0.94, 0.24, -1.88, 0.94, 0.24, 1.88, 0.66, 0.24, 2.26, -0.66, 0.24, 2.26, -0.94, 0.24, 1.88, -0.94, 0.24, -1.88)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_coupe_wheelbase"]
+size = Vector3(1.66, 0.2, 3.04)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_coupe_cabin"]
+size = Vector3(1.5, 0.36, 1.74)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_coupe_paint"]
+albedo_color = Color(0.14, 0.36, 0.72, 1)
+metallic = 0.72
+roughness = 0.24
+
+[sub_resource type="BoxMesh" id="BoxMesh_coupe_hull"]
+material = SubResource("StandardMaterial3D_coupe_paint")
+size = Vector3(1.88, 0.44, 4.46)
+
+[sub_resource type="BoxMesh" id="BoxMesh_coupe_hood"]
+material = SubResource("StandardMaterial3D_coupe_paint")
+size = Vector3(1.8, 0.14, 1.76)
+
+[sub_resource type="BoxMesh" id="BoxMesh_coupe_trunk"]
+material = SubResource("StandardMaterial3D_coupe_paint")
+size = Vector3(1.78, 0.12, 0.82)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_coupe_glass"]
+albedo_color = Color(0.06, 0.08, 0.12, 0.94)
+metallic = 0.3
+roughness = 0.1
+
+[sub_resource type="BoxMesh" id="BoxMesh_coupe_glass"]
+material = SubResource("StandardMaterial3D_coupe_glass")
+size = Vector3(1.5, 0.34, 1.72)
+
+[sub_resource type="BoxMesh" id="BoxMesh_coupe_pillar"]
+material = SubResource("StandardMaterial3D_coupe_paint")
+size = Vector3(1.52, 0.35, 0.16)
+
+[sub_resource type="BoxMesh" id="BoxMesh_coupe_roof"]
+material = SubResource("StandardMaterial3D_coupe_paint")
+size = Vector3(1.44, 0.09, 1.38)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_coupe_trim"]
+albedo_color = Color(0.07, 0.08, 0.1, 1)
+metallic = 0.25
+roughness = 0.55
+
+[sub_resource type="BoxMesh" id="BoxMesh_coupe_bumper"]
+material = SubResource("StandardMaterial3D_coupe_trim")
+size = Vector3(1.88, 0.19, 0.16)
+
+[sub_resource type="BoxMesh" id="BoxMesh_coupe_grille"]
+material = SubResource("StandardMaterial3D_coupe_trim")
+size = Vector3(1.18, 0.18, 0.07)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_coupe_hl"]
+albedo_color = Color(0.94, 0.96, 1, 1)
+emission_enabled = true
+emission = Color(0.9, 0.95, 1, 1)
+emission_energy_multiplier = 1.6
+
+[sub_resource type="BoxMesh" id="BoxMesh_coupe_hl"]
+material = SubResource("StandardMaterial3D_coupe_hl")
+size = Vector3(0.42, 0.08, 0.07)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_coupe_tl"]
+albedo_color = Color(0.68, 0.06, 0.08, 1)
+emission_enabled = true
+emission = Color(0.98, 0.12, 0.12, 1)
+emission_energy_multiplier = 0.45
+
+[sub_resource type="BoxMesh" id="BoxMesh_coupe_tl"]
+material = SubResource("StandardMaterial3D_coupe_tl")
+size = Vector3(1.68, 0.08, 0.06)
+
+[sub_resource type="BoxMesh" id="BoxMesh_coupe_mirror"]
+material = SubResource("StandardMaterial3D_coupe_paint")
+size = Vector3(0.2, 0.09, 0.16)
+
+[sub_resource type="BoxMesh" id="BoxMesh_coupe_fastback"]
+material = SubResource("StandardMaterial3D_coupe_paint")
+size = Vector3(1.48, 0.11, 0.88)
+
+[sub_resource type="BoxMesh" id="BoxMesh_coupe_ducktail"]
+material = SubResource("StandardMaterial3D_coupe_paint")
+size = Vector3(1.72, 0.1, 0.16)
+
+[sub_resource type="BoxMesh" id="BoxMesh_coupe_chin"]
+material = SubResource("StandardMaterial3D_coupe_trim")
+size = Vector3(1.88, 0.07, 0.24)
+
+[sub_resource type="BoxMesh" id="BoxMesh_coupe_skirt"]
+material = SubResource("StandardMaterial3D_coupe_trim")
+size = Vector3(0.08, 0.11, 2.74)
+
+[sub_resource type="BoxMesh" id="BoxMesh_coupe_diffuser"]
+material = SubResource("StandardMaterial3D_coupe_trim")
+size = Vector3(1.36, 0.13, 0.18)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_coupe_exhaust"]
+albedo_color = Color(0.75, 0.78, 0.82, 1)
+metallic = 0.92
+roughness = 0.18
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_coupe_exhaust"]
+material = SubResource("StandardMaterial3D_coupe_exhaust")
+top_radius = 0.05
+bottom_radius = 0.05
+height = 0.16
+radial_segments = 10
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_coupe_tire"]
+albedo_color = Color(0.045, 0.05, 0.055, 1)
+roughness = 0.88
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_coupe_tire"]
+material = SubResource("StandardMaterial3D_coupe_tire")
+top_radius = 0.33
+bottom_radius = 0.33
+height = 0.27
+radial_segments = 20
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_coupe_rim"]
+albedo_color = Color(0.6, 0.52, 0.36, 1)
+metallic = 0.88
+roughness = 0.22
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_coupe_rim"]
+material = SubResource("StandardMaterial3D_coupe_rim")
+top_radius = 0.23
+bottom_radius = 0.23
+height = 0.285
+radial_segments = 10
+
+[node name="SuryaGTCoupe" instance=ExtResource("1_base")]
+max_forward_speed = 29.5
+accel_rate = 18.2
+brake_rate = 30.5
+handbrake_rate = 33.0
+max_steer_rad = 0.46
+steer_speed = 6.9
+steer_return_speed = 10.4
+turn_response = 2.04
+high_speed_turn_response = 0.92
+yaw_damping = 13.0
+lateral_grip = 20.5
+handbrake_lateral_grip = 10.0
+
+[node name="BodyCollision" parent="." index="0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.49, 0)
+shape = SubResource("ConvexPolygonShape3D_coupe_body")
+
+[node name="WheelBaseCollision" parent="." index="1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+shape = SubResource("BoxShape3D_coupe_wheelbase")
+
+[node name="CabinCollision" parent="." index="2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.94, 0.36)
+shape = SubResource("BoxShape3D_coupe_cabin")
+
+[node name="LowerHull" parent="ChassisVisual" index="0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.49, 0)
+mesh = SubResource("BoxMesh_coupe_hull")
+
+[node name="HoodSlope" parent="ChassisVisual" index="1"]
+transform = Transform3D(1, 0, 0, 0, 0.996195, 0.0871557, 0, -0.0871557, 0.996195, 0, 0.7, -1.32)
+mesh = SubResource("BoxMesh_coupe_hood")
+
+[node name="TrunkDeck" parent="ChassisVisual" index="2"]
+transform = Transform3D(1, 0, 0, 0, 0.998195, -0.06, 0, 0.06, 0.998195, 0, 0.71, 1.78)
+mesh = SubResource("BoxMesh_coupe_trunk")
+
+[node name="CabinGlass" parent="ChassisVisual" index="3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.89, 0.36)
+mesh = SubResource("BoxMesh_coupe_glass")
+
+[node name="B_Pillar" parent="ChassisVisual" index="4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.89, 0.54)
+mesh = SubResource("BoxMesh_coupe_pillar")
+
+[node name="CabinRoof" parent="ChassisVisual" index="5"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.09, 0.34)
+mesh = SubResource("BoxMesh_coupe_roof")
+
+[node name="FrontBumper" parent="ChassisVisual" index="6"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.31, -2.23)
+mesh = SubResource("BoxMesh_coupe_bumper")
+
+[node name="RearBumper" parent="ChassisVisual" index="7"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.31, 2.23)
+mesh = SubResource("BoxMesh_coupe_bumper")
+
+[node name="Grille" parent="ChassisVisual" index="8"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, -2.24)
+mesh = SubResource("BoxMesh_coupe_grille")
+
+[node name="Headlight_L" parent="ChassisVisual" index="9"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.68, 0.58, -2.23)
+mesh = SubResource("BoxMesh_coupe_hl")
+
+[node name="Headlight_R" parent="ChassisVisual" index="10"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.68, 0.58, -2.23)
+mesh = SubResource("BoxMesh_coupe_hl")
+
+[node name="TailLightBar" parent="ChassisVisual" index="13"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.62, 2.23)
+mesh = SubResource("BoxMesh_coupe_tl")
+
+[node name="LicensePlate_Front" parent="ChassisVisual" index="14"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.31, -2.32)
+
+[node name="LicensePlate_Rear" parent="ChassisVisual" index="15"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.37, 2.32)
+
+[node name="Mirror_L" parent="ChassisVisual" index="16" groups=["vehicle_paint_part"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.96, 0.78, -0.38)
+mesh = SubResource("BoxMesh_coupe_mirror")
+
+[node name="Mirror_R" parent="ChassisVisual" index="17" groups=["vehicle_paint_part"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.96, 0.78, -0.38)
+mesh = SubResource("BoxMesh_coupe_mirror")
+
+[node name="Wheel_FL_Pivot" parent="ChassisVisual" index="18"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.88, 0.33, -1.42)
+
+[node name="Tire" parent="ChassisVisual/Wheel_FL_Pivot/Wheel_FL" index="0"]
+mesh = SubResource("CylinderMesh_coupe_tire")
+
+[node name="Rim" parent="ChassisVisual/Wheel_FL_Pivot/Wheel_FL" index="1"]
+mesh = SubResource("CylinderMesh_coupe_rim")
+
+[node name="Wheel_FR_Pivot" parent="ChassisVisual" index="19"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.88, 0.33, -1.42)
+
+[node name="Tire" parent="ChassisVisual/Wheel_FR_Pivot/Wheel_FR" index="0"]
+mesh = SubResource("CylinderMesh_coupe_tire")
+
+[node name="Rim" parent="ChassisVisual/Wheel_FR_Pivot/Wheel_FR" index="1"]
+mesh = SubResource("CylinderMesh_coupe_rim")
+
+[node name="Wheel_RL" parent="ChassisVisual" index="20"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.88, 0.33, 1.36)
+
+[node name="Tire" parent="ChassisVisual/Wheel_RL" index="0"]
+mesh = SubResource("CylinderMesh_coupe_tire")
+
+[node name="Rim" parent="ChassisVisual/Wheel_RL" index="1"]
+mesh = SubResource("CylinderMesh_coupe_rim")
+
+[node name="Wheel_RR" parent="ChassisVisual" index="21"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.88, 0.33, 1.36)
+
+[node name="Tire" parent="ChassisVisual/Wheel_RR" index="0"]
+mesh = SubResource("CylinderMesh_coupe_tire")
+
+[node name="Rim" parent="ChassisVisual/Wheel_RR" index="1"]
+mesh = SubResource("CylinderMesh_coupe_rim")
+
+[node name="FastbackSlope" type="MeshInstance3D" parent="ChassisVisual" groups=["vehicle_paint_part"]]
+transform = Transform3D(1, 0, 0, 0, 0.945519, -0.325568, 0, 0.325568, 0.945519, 0, 0.9, 1.24)
+mesh = SubResource("BoxMesh_coupe_fastback")
+
+[node name="DucktailSpoiler" type="MeshInstance3D" parent="ChassisVisual" groups=["vehicle_paint_part"]]
+transform = Transform3D(1, 0, 0, 0, 0.951057, 0.309017, 0, -0.309017, 0.951057, 0, 0.76, 2.15)
+mesh = SubResource("BoxMesh_coupe_ducktail")
+
+[node name="FrontChinLip" type="MeshInstance3D" parent="ChassisVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.22, -2.27)
+mesh = SubResource("BoxMesh_coupe_chin")
+
+[node name="SideSkirt_L" type="MeshInstance3D" parent="ChassisVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.94, 0.25, -0.02)
+mesh = SubResource("BoxMesh_coupe_skirt")
+
+[node name="SideSkirt_R" type="MeshInstance3D" parent="ChassisVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.94, 0.25, -0.02)
+mesh = SubResource("BoxMesh_coupe_skirt")
+
+[node name="RearDiffuser" type="MeshInstance3D" parent="ChassisVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 2.25)
+mesh = SubResource("BoxMesh_coupe_diffuser")
+
+[node name="Exhaust_L" type="MeshInstance3D" parent="ChassisVisual"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, -0.56, 0.25, 2.29)
+mesh = SubResource("CylinderMesh_coupe_exhaust")
+
+[node name="Exhaust_R" type="MeshInstance3D" parent="ChassisVisual"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0.56, 0.25, 2.29)
+mesh = SubResource("CylinderMesh_coupe_exhaust")
+
+[node name="DoorInteractable_Left" parent="." index="4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.14, 0.88, 0.15)
+
+[node name="DoorInteractable_Right" parent="." index="5"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.14, 0.88, 0.15)
+
+[node name="VehicleCameraPivot" parent="." index="6"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.36, 0.15)

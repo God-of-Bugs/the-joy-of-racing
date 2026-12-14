@@ -1,0 +1,376 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/vehicles/street_vehicle.tscn" id="1_base"]
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_track_body"]
+points = PackedVector3Array(-0.7, -0.24, -2.3, 0.7, -0.24, -2.3, 0.99, -0.24, -1.9, 0.99, -0.24, 1.9, 0.7, -0.24, 2.3, -0.7, -0.24, 2.3, -0.99, -0.24, 1.9, -0.99, -0.24, -1.9, -0.7, 0.22, -2.3, 0.7, 0.22, -2.3, 0.99, 0.22, -1.9, 0.99, 0.22, 1.9, 0.7, 0.22, 2.3, -0.7, 0.22, 2.3, -0.99, 0.22, 1.9, -0.99, 0.22, -1.9)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_track_wheelbase"]
+size = Vector3(1.74, 0.2, 3.1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_track_cabin"]
+size = Vector3(1.44, 0.34, 1.66)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_track_paint"]
+albedo_color = Color(0.84, 0.16, 0.11, 1)
+metallic = 0.45
+roughness = 0.26
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_hull"]
+material = SubResource("StandardMaterial3D_track_paint")
+size = Vector3(1.98, 0.38, 4.54)
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_hood"]
+material = SubResource("StandardMaterial3D_track_paint")
+size = Vector3(1.88, 0.13, 1.72)
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_trunk"]
+material = SubResource("StandardMaterial3D_track_paint")
+size = Vector3(1.9, 0.12, 0.88)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_track_glass"]
+albedo_color = Color(0.05, 0.07, 0.1, 0.95)
+metallic = 0.35
+roughness = 0.08
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_glass"]
+material = SubResource("StandardMaterial3D_track_glass")
+size = Vector3(1.44, 0.3, 1.64)
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_pillar"]
+material = SubResource("StandardMaterial3D_track_paint")
+size = Vector3(1.46, 0.31, 0.14)
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_roof"]
+material = SubResource("StandardMaterial3D_track_paint")
+size = Vector3(1.36, 0.08, 1.3)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_track_carbon"]
+albedo_color = Color(0.05, 0.055, 0.065, 1)
+metallic = 0.15
+roughness = 0.48
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_bumper"]
+material = SubResource("StandardMaterial3D_track_carbon")
+size = Vector3(1.96, 0.18, 0.16)
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_grille"]
+material = SubResource("StandardMaterial3D_track_carbon")
+size = Vector3(1.32, 0.18, 0.08)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_track_hl"]
+albedo_color = Color(0.98, 0.98, 0.92, 1)
+emission_enabled = true
+emission = Color(1, 0.96, 0.82, 1)
+emission_energy_multiplier = 1.8
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_hl"]
+material = SubResource("StandardMaterial3D_track_hl")
+size = Vector3(0.46, 0.07, 0.07)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_track_tl"]
+albedo_color = Color(0.75, 0.05, 0.05, 1)
+emission_enabled = true
+emission = Color(1, 0.14, 0.1, 1)
+emission_energy_multiplier = 0.55
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_tl"]
+material = SubResource("StandardMaterial3D_track_tl")
+size = Vector3(1.82, 0.07, 0.06)
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_mirror"]
+material = SubResource("StandardMaterial3D_track_carbon")
+size = Vector3(0.22, 0.08, 0.15)
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_splitter"]
+material = SubResource("StandardMaterial3D_track_carbon")
+size = Vector3(2.08, 0.05, 0.48)
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_canard"]
+material = SubResource("StandardMaterial3D_track_carbon")
+size = Vector3(0.05, 0.14, 0.34)
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_skirt"]
+material = SubResource("StandardMaterial3D_track_carbon")
+size = Vector3(0.14, 0.07, 2.94)
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_flare"]
+material = SubResource("StandardMaterial3D_track_paint")
+size = Vector3(0.14, 0.28, 0.86)
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_scoop"]
+material = SubResource("StandardMaterial3D_track_paint")
+size = Vector3(0.36, 0.1, 0.62)
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_diffuser"]
+material = SubResource("StandardMaterial3D_track_carbon")
+size = Vector3(1.66, 0.14, 0.28)
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_pylon"]
+material = SubResource("StandardMaterial3D_track_carbon")
+size = Vector3(0.06, 0.44, 0.22)
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_wing_blade"]
+material = SubResource("StandardMaterial3D_track_carbon")
+size = Vector3(2.04, 0.05, 0.34)
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_endplate"]
+material = SubResource("StandardMaterial3D_track_paint")
+size = Vector3(0.04, 0.24, 0.42)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_track_stripe"]
+albedo_color = Color(0.95, 0.96, 0.98, 1)
+roughness = 0.3
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_stripe_hood"]
+material = SubResource("StandardMaterial3D_track_stripe")
+size = Vector3(0.36, 0.02, 1.56)
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_stripe_roof"]
+material = SubResource("StandardMaterial3D_track_stripe")
+size = Vector3(0.36, 0.02, 1.18)
+
+[sub_resource type="BoxMesh" id="BoxMesh_track_roundel"]
+material = SubResource("StandardMaterial3D_track_stripe")
+size = Vector3(0.03, 0.28, 0.56)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_track_tire"]
+albedo_color = Color(0.04, 0.042, 0.048, 1)
+roughness = 0.86
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_track_tire"]
+material = SubResource("StandardMaterial3D_track_tire")
+top_radius = 0.33
+bottom_radius = 0.33
+height = 0.31
+radial_segments = 20
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_track_rim"]
+albedo_color = Color(0.84, 0.67, 0.24, 1)
+metallic = 0.9
+roughness = 0.22
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_track_rim"]
+material = SubResource("StandardMaterial3D_track_rim")
+top_radius = 0.23
+bottom_radius = 0.23
+height = 0.325
+radial_segments = 12
+
+[node name="AgniTrackRS" instance=ExtResource("1_base")]
+max_forward_speed = 31.2
+max_reverse_speed = 8.5
+accel_rate = 19.6
+reverse_accel_rate = 9.5
+brake_rate = 34.5
+handbrake_rate = 37.0
+coast_drag = 2.2
+max_steer_rad = 0.47
+steer_speed = 7.4
+steer_return_speed = 11.2
+turn_response = 2.15
+high_speed_turn_response = 1.02
+yaw_damping = 14.5
+handbrake_turn_boost = 1.2
+lateral_grip = 23.5
+handbrake_lateral_grip = 11.5
+reverse_engage_delay = 0.22
+
+[node name="BodyCollision" parent="." index="0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.43, 0)
+shape = SubResource("ConvexPolygonShape3D_track_body")
+
+[node name="WheelBaseCollision" parent="." index="1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+shape = SubResource("BoxShape3D_track_wheelbase")
+
+[node name="CabinCollision" parent="." index="2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.86, 0.18)
+shape = SubResource("BoxShape3D_track_cabin")
+
+[node name="LowerHull" parent="ChassisVisual" index="0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.43, 0)
+mesh = SubResource("BoxMesh_track_hull")
+
+[node name="HoodSlope" parent="ChassisVisual" index="1"]
+transform = Transform3D(1, 0, 0, 0, 0.996195, 0.0871557, 0, -0.0871557, 0.996195, 0, 0.62, -1.42)
+mesh = SubResource("BoxMesh_track_hood")
+
+[node name="TrunkDeck" parent="ChassisVisual" index="2"]
+transform = Transform3D(1, 0, 0, 0, 0.99875, -0.05, 0, 0.05, 0.99875, 0, 0.64, 1.78)
+mesh = SubResource("BoxMesh_track_trunk")
+
+[node name="CabinGlass" parent="ChassisVisual" index="3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0.16)
+mesh = SubResource("BoxMesh_track_glass")
+
+[node name="B_Pillar" parent="ChassisVisual" index="4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0.34)
+mesh = SubResource("BoxMesh_track_pillar")
+
+[node name="CabinRoof" parent="ChassisVisual" index="5"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.98, 0.2)
+mesh = SubResource("BoxMesh_track_roof")
+
+[node name="FrontBumper" parent="ChassisVisual" index="6"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.28, -2.27)
+mesh = SubResource("BoxMesh_track_bumper")
+
+[node name="RearBumper" parent="ChassisVisual" index="7"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.28, 2.27)
+mesh = SubResource("BoxMesh_track_bumper")
+
+[node name="Grille" parent="ChassisVisual" index="8"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, -2.28)
+mesh = SubResource("BoxMesh_track_grille")
+
+[node name="Headlight_L" parent="ChassisVisual" index="9"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.74, 0.52, -2.27)
+mesh = SubResource("BoxMesh_track_hl")
+
+[node name="Headlight_R" parent="ChassisVisual" index="10"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.74, 0.52, -2.27)
+mesh = SubResource("BoxMesh_track_hl")
+
+[node name="TailLightBar" parent="ChassisVisual" index="13"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.56, 2.27)
+mesh = SubResource("BoxMesh_track_tl")
+
+[node name="LicensePlate_Front" parent="ChassisVisual" index="14"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.27, -2.36)
+
+[node name="LicensePlate_Rear" parent="ChassisVisual" index="15"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.36, 2.36)
+
+[node name="Mirror_L" parent="ChassisVisual" index="16"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.0, 0.72, -0.45)
+mesh = SubResource("BoxMesh_track_mirror")
+
+[node name="Mirror_R" parent="ChassisVisual" index="17"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.0, 0.72, -0.45)
+mesh = SubResource("BoxMesh_track_mirror")
+
+[node name="Wheel_FL_Pivot" parent="ChassisVisual" index="18"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.93, 0.33, -1.44)
+
+[node name="Tire" parent="ChassisVisual/Wheel_FL_Pivot/Wheel_FL" index="0"]
+mesh = SubResource("CylinderMesh_track_tire")
+
+[node name="Rim" parent="ChassisVisual/Wheel_FL_Pivot/Wheel_FL" index="1"]
+mesh = SubResource("CylinderMesh_track_rim")
+
+[node name="Wheel_FR_Pivot" parent="ChassisVisual" index="19"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.93, 0.33, -1.44)
+
+[node name="Tire" parent="ChassisVisual/Wheel_FR_Pivot/Wheel_FR" index="0"]
+mesh = SubResource("CylinderMesh_track_tire")
+
+[node name="Rim" parent="ChassisVisual/Wheel_FR_Pivot/Wheel_FR" index="1"]
+mesh = SubResource("CylinderMesh_track_rim")
+
+[node name="Wheel_RL" parent="ChassisVisual" index="20"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.93, 0.33, 1.38)
+
+[node name="Tire" parent="ChassisVisual/Wheel_RL" index="0"]
+mesh = SubResource("CylinderMesh_track_tire")
+
+[node name="Rim" parent="ChassisVisual/Wheel_RL" index="1"]
+mesh = SubResource("CylinderMesh_track_rim")
+
+[node name="Wheel_RR" parent="ChassisVisual" index="21"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.93, 0.33, 1.38)
+
+[node name="Tire" parent="ChassisVisual/Wheel_RR" index="0"]
+mesh = SubResource("CylinderMesh_track_tire")
+
+[node name="Rim" parent="ChassisVisual/Wheel_RR" index="1"]
+mesh = SubResource("CylinderMesh_track_rim")
+
+[node name="FrontSplitter" type="MeshInstance3D" parent="ChassisVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.19, -2.32)
+mesh = SubResource("BoxMesh_track_splitter")
+
+[node name="SplitterFin_L" type="MeshInstance3D" parent="ChassisVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.03, 0.24, -2.3)
+mesh = SubResource("BoxMesh_track_canard")
+
+[node name="SplitterFin_R" type="MeshInstance3D" parent="ChassisVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.03, 0.24, -2.3)
+mesh = SubResource("BoxMesh_track_canard")
+
+[node name="SideSkirt_L" type="MeshInstance3D" parent="ChassisVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.01, 0.21, -0.02)
+mesh = SubResource("BoxMesh_track_skirt")
+
+[node name="SideSkirt_R" type="MeshInstance3D" parent="ChassisVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.01, 0.21, -0.02)
+mesh = SubResource("BoxMesh_track_skirt")
+
+[node name="FenderFlare_FL" type="MeshInstance3D" parent="ChassisVisual" groups=["vehicle_paint_part"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.02, 0.44, -1.44)
+mesh = SubResource("BoxMesh_track_flare")
+
+[node name="FenderFlare_FR" type="MeshInstance3D" parent="ChassisVisual" groups=["vehicle_paint_part"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.02, 0.44, -1.44)
+mesh = SubResource("BoxMesh_track_flare")
+
+[node name="FenderFlare_RL" type="MeshInstance3D" parent="ChassisVisual" groups=["vehicle_paint_part"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.02, 0.44, 1.38)
+mesh = SubResource("BoxMesh_track_flare")
+
+[node name="FenderFlare_RR" type="MeshInstance3D" parent="ChassisVisual" groups=["vehicle_paint_part"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.02, 0.44, 1.38)
+mesh = SubResource("BoxMesh_track_flare")
+
+[node name="RoofScoop" type="MeshInstance3D" parent="ChassisVisual" groups=["vehicle_paint_part"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.05, 0.22)
+mesh = SubResource("BoxMesh_track_scoop")
+
+[node name="RearDiffuser" type="MeshInstance3D" parent="ChassisVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.23, 2.26)
+mesh = SubResource("BoxMesh_track_diffuser")
+
+[node name="RearWing_Pylon_L" type="MeshInstance3D" parent="ChassisVisual"]
+transform = Transform3D(1, 0, 0, 0, 0.965926, 0.258819, 0, -0.258819, 0.965926, -0.56, 0.9, 2.04)
+mesh = SubResource("BoxMesh_track_pylon")
+
+[node name="RearWing_Pylon_R" type="MeshInstance3D" parent="ChassisVisual"]
+transform = Transform3D(1, 0, 0, 0, 0.965926, 0.258819, 0, -0.258819, 0.965926, 0.56, 0.9, 2.04)
+mesh = SubResource("BoxMesh_track_pylon")
+
+[node name="RearWing_Blade" type="MeshInstance3D" parent="ChassisVisual"]
+transform = Transform3D(1, 0, 0, 0, 0.990268, 0.139173, 0, -0.139173, 0.990268, 0, 1.14, 2.12)
+mesh = SubResource("BoxMesh_track_wing_blade")
+
+[node name="RearWing_Endplate_L" type="MeshInstance3D" parent="ChassisVisual" groups=["vehicle_paint_part"]]
+transform = Transform3D(1, 0, 0, 0, 0.990268, 0.139173, 0, -0.139173, 0.990268, -1.03, 1.14, 2.12)
+mesh = SubResource("BoxMesh_track_endplate")
+
+[node name="RearWing_Endplate_R" type="MeshInstance3D" parent="ChassisVisual" groups=["vehicle_paint_part"]]
+transform = Transform3D(1, 0, 0, 0, 0.990268, 0.139173, 0, -0.139173, 0.990268, 1.03, 1.14, 2.12)
+mesh = SubResource("BoxMesh_track_endplate")
+
+[node name="LiveryStripe_Hood" type="MeshInstance3D" parent="ChassisVisual"]
+transform = Transform3D(1, 0, 0, 0, 0.996195, 0.0871557, 0, -0.0871557, 0.996195, 0, 0.688, -1.42)
+mesh = SubResource("BoxMesh_track_stripe_hood")
+
+[node name="LiveryStripe_Roof" type="MeshInstance3D" parent="ChassisVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.015, 0.2)
+mesh = SubResource("BoxMesh_track_stripe_roof")
+
+[node name="NumberPlate_L" type="MeshInstance3D" parent="ChassisVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.0, 0.46, 0.0)
+mesh = SubResource("BoxMesh_track_roundel")
+
+[node name="NumberPlate_R" type="MeshInstance3D" parent="ChassisVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.0, 0.46, 0.0)
+mesh = SubResource("BoxMesh_track_roundel")
+
+[node name="DoorInteractable_Left" parent="." index="4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 0.82, 0.1)
+
+[node name="DoorInteractable_Right" parent="." index="5"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.2, 0.82, 0.1)
+
+[node name="VehicleCameraPivot" parent="." index="6"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.32, 0.15)
