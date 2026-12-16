@@ -6,6 +6,7 @@ const StreetInput := preload("res://game/core/street_input.gd")
 const StreetCityLayout := preload("res://game/world/street_city_layout.gd")
 
 signal enter_city_requested(spawn_district: String)
+signal open_garage_requested(selected_district: String)
 signal quit_requested
 
 var _selected_district: String = "hub"
@@ -13,6 +14,7 @@ var _selected_district: String = "hub"
 @onready var safe_margin: MarginContainer = $SafeMargin
 @onready var menu_card: PanelContainer = $SafeMargin/LayoutSplit/LeftPane
 @onready var play_btn: Button = $SafeMargin/LayoutSplit/LeftPane/Margin/VBox/Actions/PlayButton
+@onready var garage_btn: Button = $SafeMargin/LayoutSplit/LeftPane/Margin/VBox/Actions/GarageButton
 @onready var district_option: OptionButton = $SafeMargin/LayoutSplit/LeftPane/Margin/VBox/DistrictRow/DistrictSelect
 @onready var settings_btn: Button = $SafeMargin/LayoutSplit/LeftPane/Margin/VBox/Actions/SettingsButton
 @onready var controls_btn: Button = $SafeMargin/LayoutSplit/LeftPane/Margin/VBox/Actions/ControlsButton
@@ -56,6 +58,7 @@ func _ready() -> void:
 	district_option.item_selected.connect(_on_district_selected)
 
 	play_btn.pressed.connect(func(): enter_city_requested.emit(_selected_district))
+	garage_btn.pressed.connect(func(): open_garage_requested.emit(_selected_district))
 	settings_btn.pressed.connect(_open_settings)
 	controls_btn.pressed.connect(_open_controls)
 	quit_btn.pressed.connect(func(): quit_requested.emit())
@@ -93,6 +96,19 @@ func _unhandled_input(event: InputEvent) -> void:
 	if overlay_center.visible and event.is_action_pressed("ui_cancel"):
 		_close_overlays()
 		get_viewport().set_input_as_handled()
+
+
+func set_selected_district(district_id: String) -> void:
+	var idx := DISTRICT_KEYS.find(district_id)
+	if idx < 0:
+		idx = 0
+	if district_option:
+		district_option.selected = idx
+	_on_district_selected(idx)
+
+
+func focus_entry_control(focus_garage: bool = false) -> void:
+	_queue_focus_safe(garage_btn if (focus_garage and garage_btn) else play_btn)
 
 
 func _on_district_selected(idx: int) -> void:

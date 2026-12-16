@@ -3,11 +3,13 @@
 class_name GameMain
 extends Node
 
-enum AppState { MAIN_MENU, STREET_CITY }
+enum AppState { MAIN_MENU, GARAGE, STREET_CITY }
 
 const StreetSettings := preload("res://game/core/street_settings.gd")
 const StreetInput := preload("res://game/core/street_input.gd")
+const PlayerProfileScript := preload("res://game/core/player_profile.gd")
 const MAIN_MENU_SCENE := preload("res://game/ui/main_menu.tscn")
+const GARAGE_SCENE := preload("res://game/ui/garage_screen.tscn")
 const STREET_CITY_SCENE_PATH := "res://game/world/street_city.tscn"
 
 @onready var scene_host: Node = $SceneHost
@@ -15,11 +17,13 @@ const STREET_CITY_SCENE_PATH := "res://game/world/street_city.tscn"
 var current_state: AppState = AppState.MAIN_MENU
 var _active_child: Node = null
 var _pending_spawn_district: String = "hub"
+var _return_focus_garage: bool = false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	StreetSettings.load_and_apply()
+	PlayerProfileScript.load_profile()
 	_ensure_base_inputs()
 	show_main_menu()
 
@@ -45,14 +49,37 @@ func show_main_menu() -> void:
 	scene_host.add_child(menu)
 	_active_child = menu
 
+	if menu.has_method("set_selected_district"):
+		menu.set_selected_district(_pending_spawn_district)
+	if menu.has_method("focus_entry_control"):
+		menu.focus_entry_control(_return_focus_garage)
+	_return_focus_garage = false
+
 	if menu.has_signal("enter_city_requested"):
 		menu.enter_city_requested.connect(_on_enter_city_requested)
+	if menu.has_signal("open_garage_requested"):
+		menu.open_garage_requested.connect(_on_open_garage_requested)
 	if menu.has_signal("quit_requested"):
 		menu.quit_requested.connect(_on_quit_requested)
 
 
+func show_garage() -> void:
+	_clear_active_child()
+	current_state = AppState.GARAGE
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_return_focus_garage = true
+
+	var garage := GARAGE_SCENE.instantiate()
+	scene_host.add_child(garage)
+	_active_child = garage
+
+	if garage.has_signal("back_requested"):
+		garage.back_requested.connect(show_main_menu)
+
+
 func enter_street_city(spawn_district: String = "hub") -> void:
 	_pending_spawn_district = spawn_district
+	_return_focus_garage = false
 	_clear_active_child()
 	current_state = AppState.STREET_CITY
 
@@ -74,6 +101,11 @@ func enter_street_city(spawn_district: String = "hub") -> void:
 
 func _on_enter_city_requested(spawn_district: String) -> void:
 	enter_street_city(spawn_district)
+
+
+func _on_open_garage_requested(selected_district: String) -> void:
+	_pending_spawn_district = selected_district
+	show_garage()
 
 
 func _on_quit_requested() -> void:

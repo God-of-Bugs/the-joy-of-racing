@@ -39,6 +39,7 @@ signal notice_requested(message: String)
 @export_group("AI & Appearance")
 @export var vehicle_definition: VehicleDefinition = null
 @export var ai_controlled: bool = false
+@export var showcase_mode: bool = false
 @export var body_paint_color: Color = Color(-1.0, -1.0, -1.0, 1.0)
 
 const INTERACT_COOLDOWN := 0.35
@@ -158,7 +159,7 @@ func _ready() -> void:
 	_cam_ray_query.collision_mask = 1
 	_cam_ray_query.exclude = _ray_excl
 
-	if not ai_controlled:
+	if not ai_controlled and not showcase_mode:
 		horn_node = StreetHorn.new()
 		add_child(horn_node)
 
@@ -168,7 +169,9 @@ func _ready() -> void:
 		apply_vehicle_definition(vehicle_definition, body_paint_color.r < 0.0)
 	else:
 		_apply_body_paint_color()
-	if ai_controlled:
+	if showcase_mode:
+		_apply_showcase_state()
+	elif ai_controlled:
 		set_ai_controlled(true)
 
 	_update_driving_hud()
@@ -206,6 +209,76 @@ func apply_vehicle_definition(definition: VehicleDefinition, apply_default_paint
 	return true
 
 
+func apply_paint_color(color: Color) -> void:
+	body_paint_color = color
+	if is_node_ready():
+		_apply_body_paint_color()
+
+
+func is_showcase_mode() -> bool:
+	return showcase_mode
+
+
+func set_showcase_mode(enabled: bool) -> void:
+	if showcase_mode == enabled:
+		if is_node_ready():
+			_apply_showcase_state()
+		return
+	showcase_mode = enabled
+	if is_node_ready():
+		_apply_showcase_state()
+
+
+func _apply_showcase_state() -> void:
+	if showcase_mode:
+		ai_controlled = false
+		is_occupied = false
+		_driver = null
+		race_controls_locked = false
+		_forward_speed = 0.0
+		_prev_forward_speed = 0.0
+		_steer_angle = 0.0
+		_yaw_rate = 0.0
+		velocity = Vector3.ZERO
+		set_physics_process(false)
+		set_process_unhandled_input(false)
+		for door in [door_left, door_right]:
+			if door:
+				door.prompt_text = ""
+				door.monitoring = false
+				door.monitorable = false
+				door.collision_layer = 0
+		if cam:
+			cam.current = false
+		if drive_hud:
+			if drive_hud.has_method("set_active"):
+				drive_hud.set_active(false)
+			drive_hud.visible = false
+		if horn_node:
+			horn_node.set_honk_pressed(false)
+			horn_node.set_process(false)
+		_last_lights_occupied = -1
+		_last_lights_braking = -1
+		_update_lights(false)
+	else:
+		set_physics_process(true)
+		set_process_unhandled_input(true)
+		if not ai_controlled:
+			for door in [door_left, door_right]:
+				if door:
+					door.prompt_text = "Enter Vehicle"
+					door.monitoring = true
+					door.monitorable = true
+					door.collision_layer = 2
+			if horn_node == null:
+				horn_node = StreetHorn.new()
+				add_child(horn_node)
+			else:
+				horn_node.set_process(true)
+		_update_driving_hud()
+		_update_lights(false)
+
+
 func _apply_body_paint_color() -> void:
 	if body_paint_color.r < 0.0 or not chassis_visual:
 		return
@@ -230,6 +303,8 @@ func _apply_body_paint_color() -> void:
 
 
 func set_ai_controlled(enabled: bool) -> void:
+	if showcase_mode and enabled:
+		return
 	ai_controlled = enabled
 	if ai_controlled:
 		is_occupied = false
@@ -259,6 +334,8 @@ func _setup_inputs() -> void:
 
 
 func _on_door_interacted(by: Node) -> void:
+	if showcase_mode:
+		return
 	var now := Time.get_ticks_msec() / 1000.0
 	if now - _last_toggle_time < INTERACT_COOLDOWN:
 		return
@@ -268,7 +345,7 @@ func _on_door_interacted(by: Node) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if ai_controlled or not is_occupied or not is_inside_tree() or get_tree().paused:
+	if showcase_mode or ai_controlled or not is_occupied or not is_inside_tree() or get_tree().paused:
 		return
 
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -292,7 +369,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func enter_vehicle(player: CharacterBody3D) -> void:
-	if ai_controlled or is_occupied or not player:
+	if showcase_mode or ai_controlled or is_occupied or not player:
 		return
 	_last_toggle_time = Time.get_ticks_msec() / 1000.0
 	_driver = player
@@ -449,6 +526,8 @@ func _find_safe_exit_transform() -> Transform3D:
 
 
 func _physics_process(delta: float) -> void:
+	if showcase_mode:
+		return
 	_apply_grounding_gravity(delta)
 	var paused := is_inside_tree() and get_tree().paused
 	var braking_visual := false

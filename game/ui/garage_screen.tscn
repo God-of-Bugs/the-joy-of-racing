@@ -1,0 +1,582 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/ui/garage_screen.gd" id="1_gs"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
+bg_color = Color(0.05, 0.07, 0.1, 0.94)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.24, 0.68, 0.85, 0.55)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_primary_btn"]
+bg_color = Color(0.92, 0.58, 0.14, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.84, 0.42, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_secondary_btn"]
+bg_color = Color(0.09, 0.13, 0.19, 0.94)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.3, 0.48, 0.65, 0.72)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+content_margin_left = 12.0
+content_margin_top = 7.0
+content_margin_right = 12.0
+content_margin_bottom = 7.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_disabled_btn"]
+bg_color = Color(0.07, 0.09, 0.13, 0.85)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.22, 0.28, 0.36, 0.55)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
+bg_color = Color(0.07, 0.15, 0.22, 0.9)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.28, 0.78, 0.92, 0.65)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+content_margin_left = 10.0
+content_margin_top = 4.0
+content_margin_right = 10.0
+content_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bar_bg"]
+bg_color = Color(0.07, 0.1, 0.15, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2, 0.32, 0.45, 0.55)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bar_fill"]
+bg_color = Color(0.28, 0.82, 0.95, 0.95)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_studio"]
+sky_top_color = Color(0.16, 0.22, 0.32, 1)
+sky_horizon_color = Color(0.36, 0.44, 0.56, 1)
+ground_bottom_color = Color(0.1, 0.13, 0.18, 1)
+ground_horizon_color = Color(0.22, 0.27, 0.35, 1)
+
+[sub_resource type="Sky" id="Sky_studio"]
+sky_material = SubResource("ProceduralSkyMaterial_studio")
+
+[sub_resource type="Environment" id="Environment_studio"]
+background_mode = 2
+sky = SubResource("Sky_studio")
+ambient_light_source = 3
+ambient_light_sky_contribution = 0.85
+ambient_light_energy = 1.45
+tonemap_mode = 2
+tonemap_exposure = 1.08
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bezel"]
+albedo_color = Color(0.065, 0.08, 0.11, 1)
+metallic = 0.2
+roughness = 0.7
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_bezel"]
+material = SubResource("StandardMaterial3D_bezel")
+top_radius = 3.64
+bottom_radius = 3.76
+height = 0.08
+radial_segments = 36
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cyan_rim"]
+albedo_color = Color(0.24, 0.76, 0.92, 1)
+metallic = 0.15
+roughness = 0.3
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_cyan_rim"]
+material = SubResource("StandardMaterial3D_cyan_rim")
+top_radius = 3.42
+bottom_radius = 3.42
+height = 0.08
+radial_segments = 36
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_plinth"]
+albedo_color = Color(0.16, 0.19, 0.24, 1)
+metallic = 0.1
+roughness = 0.72
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_plinth"]
+material = SubResource("StandardMaterial3D_plinth")
+top_radius = 3.28
+bottom_radius = 3.32
+height = 0.12
+radial_segments = 36
+
+[node name="GarageScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_gs")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.025, 0.035, 0.055, 1)
+
+[node name="TopAccentBar" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 4.0
+grow_horizontal = 2
+color = Color(0.95, 0.62, 0.16, 0.95)
+
+[node name="SafeMargin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 14
+
+[node name="RootVBox" type="VBoxContainer" parent="SafeMargin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HeaderBar" type="HBoxContainer" parent="SafeMargin/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TitleGroup" type="VBoxContainer" parent="SafeMargin/RootVBox/HeaderBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 1
+
+[node name="Eyebrow" type="Label" parent="SafeMargin/RootVBox/HeaderBar/TitleGroup"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.85, 0.95, 1)
+theme_override_font_sizes/font_size = 11
+text = "NAYAGARH MOTORSPORT // VEHICLE SHOWROOM"
+
+[node name="Title" type="Label" parent="SafeMargin/RootVBox/HeaderBar/TitleGroup"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.97, 0.99, 1)
+theme_override_font_sizes/font_size = 24
+text = "GARAGE"
+
+[node name="SavedBadge" type="PanelContainer" parent="SafeMargin/RootVBox/HeaderBar"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="SavedLabel" type="Label" parent="SafeMargin/RootVBox/HeaderBar/SavedBadge"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.94, 0.99, 1)
+theme_override_font_sizes/font_size = 12
+text = "EQUIPPED: VIKAS STREET SEDAN"
+
+[node name="BackButton" type="Button" parent="SafeMargin/RootVBox/HeaderBar"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_styles/normal = SubResource("StyleBoxFlat_secondary_btn")
+text = "BACK TO MENU [ESC]"
+
+[node name="ContentSplit" type="HBoxContainer" parent="SafeMargin/RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+
+[node name="ShowcasePane" type="PanelContainer" parent="SafeMargin/RootVBox/ContentSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.65
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="ViewportFrame" type="MarginContainer" parent="SafeMargin/RootVBox/ContentSplit/ShowcasePane"]
+layout_mode = 2
+theme_override_constants/margin_left = 2
+theme_override_constants/margin_top = 2
+theme_override_constants/margin_right = 2
+theme_override_constants/margin_bottom = 2
+
+[node name="ShowcaseViewportContainer" type="SubViewportContainer" parent="SafeMargin/RootVBox/ContentSplit/ShowcasePane/ViewportFrame"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 0
+stretch = true
+
+[node name="ShowcaseViewport" type="SubViewport" parent="SafeMargin/RootVBox/ContentSplit/ShowcasePane/ViewportFrame/ShowcaseViewportContainer"]
+own_world_3d = true
+handle_input_locally = false
+msaa_3d = 0
+size = Vector2i(560, 380)
+render_target_update_mode = 2
+
+[node name="StudioWorldEnvironment" type="WorldEnvironment" parent="SafeMargin/RootVBox/ContentSplit/ShowcasePane/ViewportFrame/ShowcaseViewportContainer/ShowcaseViewport"]
+environment = SubResource("Environment_studio")
+
+[node name="KeyLight" type="DirectionalLight3D" parent="SafeMargin/RootVBox/ContentSplit/ShowcasePane/ViewportFrame/ShowcaseViewportContainer/ShowcaseViewport"]
+transform = Transform3D(-0.734, 0.456, -0.504, 0, 0.74, 0.672, 0.679, 0.493, -0.543, 0, 6, 0)
+light_color = Color(1, 0.97, 0.93, 1)
+light_energy = 1.65
+shadow_enabled = true
+shadow_bias = 0.03
+shadow_normal_bias = 1.1
+directional_shadow_mode = 0
+directional_shadow_max_distance = 16.0
+
+[node name="FillLight" type="DirectionalLight3D" parent="SafeMargin/RootVBox/ContentSplit/ShowcasePane/ViewportFrame/ShowcaseViewportContainer/ShowcaseViewport"]
+transform = Transform3D(0.799, -0.33, 0.503, 0, 0.836, 0.549, -0.601, -0.439, 0.668, 0, 4, 0)
+light_color = Color(0.76, 0.88, 1, 1)
+light_energy = 0.9
+shadow_enabled = false
+
+[node name="TurntableStage" type="Node3D" parent="SafeMargin/RootVBox/ContentSplit/ShowcasePane/ViewportFrame/ShowcaseViewportContainer/ShowcaseViewport"]
+
+[node name="StageOuterRing" type="MeshInstance3D" parent="SafeMargin/RootVBox/ContentSplit/ShowcasePane/ViewportFrame/ShowcaseViewportContainer/ShowcaseViewport/TurntableStage"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.056, 0)
+mesh = SubResource("CylinderMesh_bezel")
+
+[node name="StageCyanRim" type="MeshInstance3D" parent="SafeMargin/RootVBox/ContentSplit/ShowcasePane/ViewportFrame/ShowcaseViewportContainer/ShowcaseViewport/TurntableStage"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.052, 0)
+mesh = SubResource("CylinderMesh_cyan_rim")
+
+[node name="StageTopDeck" type="MeshInstance3D" parent="SafeMargin/RootVBox/ContentSplit/ShowcasePane/ViewportFrame/ShowcaseViewportContainer/ShowcaseViewport/TurntableStage"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.06, 0)
+mesh = SubResource("CylinderMesh_plinth")
+
+[node name="VehicleMount" type="Node3D" parent="SafeMargin/RootVBox/ContentSplit/ShowcasePane/ViewportFrame/ShowcaseViewportContainer/ShowcaseViewport"]
+
+[node name="ShowcaseCamera" type="Camera3D" parent="SafeMargin/RootVBox/ContentSplit/ShowcasePane/ViewportFrame/ShowcaseViewportContainer/ShowcaseViewport"]
+transform = Transform3D(-0.788011, 0.149004, -0.597361, 0, 0.970296, 0.241922, 0.615661, 0.190637, -0.764604, -3.58, 1.99, -4.58)
+current = true
+fov = 42.0
+
+[node name="ShowcaseOverlay" type="MarginContainer" parent="SafeMargin/RootVBox/ContentSplit/ShowcasePane"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 10
+
+[node name="OverlayVBox" type="VBoxContainer" parent="SafeMargin/RootVBox/ContentSplit/ShowcasePane/ShowcaseOverlay"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="FallbackBox" type="PanelContainer" parent="SafeMargin/RootVBox/ContentSplit/ShowcasePane/ShowcaseOverlay/OverlayVBox"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="FallbackLabel" type="Label" parent="SafeMargin/RootVBox/ContentSplit/ShowcasePane/ShowcaseOverlay/OverlayVBox/FallbackBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.64, 0.34, 1)
+theme_override_font_sizes/font_size = 13
+text = "Vehicle preview unavailable."
+
+[node name="Spacer" type="Control" parent="SafeMargin/RootVBox/ContentSplit/ShowcasePane/ShowcaseOverlay/OverlayVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="BottomBar" type="HBoxContainer" parent="SafeMargin/RootVBox/ContentSplit/ShowcasePane/ShowcaseOverlay/OverlayVBox"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="ControlsHint" type="Label" parent="SafeMargin/RootVBox/ContentSplit/ShowcasePane/ShowcaseOverlay/OverlayVBox/BottomBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.76, 0.85, 0.94, 0.92)
+theme_override_font_sizes/font_size = 11
+text = "Drag / Q-E / Right Stick: Orbit  |  Wheel: Zoom  |  LB/RB: Switch  |  R: Reset"
+
+[node name="ResetViewButton" type="Button" parent="SafeMargin/RootVBox/ContentSplit/ShowcasePane/ShowcaseOverlay/OverlayVBox/BottomBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+theme_override_styles/normal = SubResource("StyleBoxFlat_secondary_btn")
+text = "RESET VIEW [R]"
+
+[node name="DetailsPane" type="PanelContainer" parent="SafeMargin/RootVBox/ContentSplit"]
+custom_minimum_size = Vector2(332, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.92
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="Margin" type="MarginContainer" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane"]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 12
+
+[node name="VBox" type="VBoxContainer" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="MetaRow" type="HBoxContainer" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox"]
+layout_mode = 2
+
+[node name="ManufacturerLabel" type="Label" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/MetaRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.32, 0.85, 0.95, 1)
+theme_override_font_sizes/font_size = 11
+text = "VIKAS AUTO WORKS"
+
+[node name="ClassLabel" type="Label" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/MetaRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.72, 0.28, 1)
+theme_override_font_sizes/font_size = 11
+text = "STREET CLASS"
+
+[node name="VehicleNameLabel" type="Label" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.97, 0.99, 1)
+theme_override_font_sizes/font_size = 20
+text = "Vikas Street Sedan"
+
+[node name="StatusRow" type="HBoxContainer" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="OwnershipLabel" type="Label" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/StatusRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.45, 0.9, 0.65, 1)
+theme_override_font_sizes/font_size = 11
+text = "OWNED"
+
+[node name="DotSep" type="Label" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/StatusRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.64, 0.74, 0.8)
+theme_override_font_sizes/font_size = 11
+text = "•"
+
+[node name="SelectionStateLabel" type="Label" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/StatusRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.72, 0.26, 1)
+theme_override_font_sizes/font_size = 11
+text = "CURRENTLY SELECTED"
+
+[node name="TaglineLabel" type="Label" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.83, 0.91, 0.95)
+theme_override_font_sizes/font_size = 12
+text = "Balanced Nayagarh urban sedan built for dense avenues and street circuits."
+autowrap_mode = 3
+
+[node name="Sep" type="HSeparator" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox"]
+layout_mode = 2
+
+[node name="SpeedBlock" type="VBoxContainer" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="Row" type="HBoxContainer" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/SpeedBlock"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/SpeedBlock/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.84, 0.9, 0.96, 1)
+theme_override_font_sizes/font_size = 11
+text = "TOP SPEED"
+
+[node name="Val" type="Label" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/SpeedBlock/Row"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.85, 0.95, 1)
+theme_override_font_sizes/font_size = 11
+text = "95 km/h"
+
+[node name="Bar" type="ProgressBar" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/SpeedBlock"]
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_bar_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_bar_fill")
+max_value = 1.0
+value = 0.65
+show_percentage = false
+
+[node name="AccelBlock" type="VBoxContainer" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="Row" type="HBoxContainer" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/AccelBlock"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/AccelBlock/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.84, 0.9, 0.96, 1)
+theme_override_font_sizes/font_size = 11
+text = "ACCELERATION"
+
+[node name="Val" type="Label" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/AccelBlock/Row"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.86, 0.94, 1)
+theme_override_font_sizes/font_size = 11
+text = "62%"
+
+[node name="Bar" type="ProgressBar" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/AccelBlock"]
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_bar_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_bar_fill")
+max_value = 1.0
+value = 0.62
+show_percentage = false
+
+[node name="HandlingBlock" type="VBoxContainer" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="Row" type="HBoxContainer" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/HandlingBlock"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/HandlingBlock/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.84, 0.9, 0.96, 1)
+theme_override_font_sizes/font_size = 11
+text = "HANDLING"
+
+[node name="Val" type="Label" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/HandlingBlock/Row"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.86, 0.94, 1)
+theme_override_font_sizes/font_size = 11
+text = "68%"
+
+[node name="Bar" type="ProgressBar" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/HandlingBlock"]
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_bar_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_bar_fill")
+max_value = 1.0
+value = 0.68
+show_percentage = false
+
+[node name="BrakingBlock" type="VBoxContainer" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="Row" type="HBoxContainer" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/BrakingBlock"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/BrakingBlock/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.84, 0.9, 0.96, 1)
+theme_override_font_sizes/font_size = 11
+text = "BRAKING"
+
+[node name="Val" type="Label" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/BrakingBlock/Row"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.86, 0.94, 1)
+theme_override_font_sizes/font_size = 11
+text = "70%"
+
+[node name="Bar" type="ProgressBar" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/BrakingBlock"]
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_bar_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_bar_fill")
+max_value = 1.0
+value = 0.7
+show_percentage = false
+
+[node name="Spacer" type="Control" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="NoticeLabel" type="Label" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.86, 0.96, 0.95)
+theme_override_font_sizes/font_size = 11
+text = ""
+
+[node name="NavRow" type="HBoxContainer" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PrevButton" type="Button" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/NavRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/normal = SubResource("StyleBoxFlat_secondary_btn")
+text = "< PREV"
+
+[node name="NextButton" type="Button" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox/NavRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/normal = SubResource("StyleBoxFlat_secondary_btn")
+text = "NEXT >"
+
+[node name="ConfirmButton" type="Button" parent="SafeMargin/RootVBox/ContentSplit/DetailsPane/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.06, 0.07, 0.09, 1)
+theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBoxFlat_primary_btn")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_primary_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_primary_btn")
+theme_override_styles/focus = SubResource("StyleBoxFlat_primary_btn")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_disabled_btn")
+text = "SELECT VEHICLE"
+
+[node name="RosterStrip" type="HBoxContainer" parent="SafeMargin/RootVBox"]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_constants/separation = 10
