@@ -4,7 +4,6 @@
 [ext_resource type="Script" path="res://game/world/downtown/nayagarh_lighting_controller.gd" id="2_light"]
 [ext_resource type="Script" path="res://game/world/downtown/nayagarh_city_streamer.gd" id="3_stream"]
 [ext_resource type="PackedScene" path="res://game/player/street_player.tscn" id="4_sp"]
-[ext_resource type="PackedScene" path="res://game/vehicles/street_vehicle.tscn" id="5_sv"]
 [ext_resource type="PackedScene" path="res://game/ui/shared_city_hud.tscn" id="6_hud"]
 [ext_resource type="PackedScene" path="res://game/ui/street_pause_menu.tscn" id="7_pm"]
 [ext_resource type="Script" path="res://game/race/race_manager.gd" id="8_rm"]
@@ -72,9 +71,6 @@ script = ExtResource("8_rm")
 
 [node name="StreetPlayer" parent="." instance=ExtResource("4_sp")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.4, 1.05, 18)
-
-[node name="StreetVehicle" parent="." instance=ExtResource("5_sv")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.8, 0.02, 16)
 
 [node name="UI" type="Node" parent="."]
 

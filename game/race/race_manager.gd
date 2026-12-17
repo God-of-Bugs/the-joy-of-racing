@@ -62,6 +62,24 @@ func setup(
 	_refresh_gate_visuals()
 
 
+func update_player_vehicle(new_vehicle: StreetVehicle) -> bool:
+	if not new_vehicle or not is_instance_valid(new_vehicle):
+		return false
+	if is_race_active():
+		push_warning("[RaceManager] Cannot swap player vehicle while race is active.")
+		return false
+	_vehicle = new_vehicle
+	var updated := false
+	for r in _racers:
+		if bool(r.get("is_player", false)):
+			r["vehicle"] = new_vehicle
+			updated = true
+			break
+	if not updated:
+		_racers.insert(0, _make_racer_entry("player", "You", true, new_vehicle, null, 0))
+	return true
+
+
 func register_ai_racer(
 	racer_id: String,
 	display_name: String,

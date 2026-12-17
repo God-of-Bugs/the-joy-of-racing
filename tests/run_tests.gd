@@ -4,6 +4,7 @@ extends SceneTree
 
 const TestPlayerProfile := preload("res://tests/test_player_profile.gd")
 const TestVehicleSpawner := preload("res://tests/test_vehicle_spawner.gd")
+const TestCityVehicleH2D2 := preload("res://tests/test_city_vehicle_integration.gd")
 
 
 func _initialize() -> void:
@@ -15,13 +16,14 @@ func _run_all() -> void:
 	var suites := [
 		TestPlayerProfile.new(),
 		TestVehicleSpawner.new(),
+		TestCityVehicleH2D2.new(),
 	]
 
 	var total_passed := 0
 	var total_failed := 0
 
 	for suite in suites:
-		var result: Dictionary = suite.run(root)
+		var result: Dictionary = await suite.run(root)
 		var s_name := String(result.get("suite", "Unknown"))
 		var s_pass := int(result.get("passed", 0))
 		var s_fail := int(result.get("failed", 0))

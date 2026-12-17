@@ -4,6 +4,9 @@ class_name StreetCityWorld
 extends Node3D
 
 const StreetSettings := preload("res://game/core/street_settings.gd")
+const PlayerProfileScript := preload("res://game/core/player_profile.gd")
+const VehicleCatalogScript := preload("res://game/vehicles/vehicle_catalog.gd")
+const VehicleSpawnerScript := preload("res://game/vehicles/vehicle_spawner.gd")
 const StreetCityLayout := preload("res://game/world/street_city_layout.gd")
 const DistrictBeacon := preload("res://game/world/district_beacon.gd")
 const RaceDefinition := preload("res://game/race/race_definition.gd")
@@ -20,7 +23,7 @@ signal return_to_menu_requested
 @onready var streamer: Node3D = $NexusCityStreamer
 @onready var lighting: Node = $StreetLightingController
 @onready var player: CharacterBody3D = $StreetPlayer
-@onready var vehicle: CharacterBody3D = $StreetVehicle
+var vehicle: StreetVehicle = null
 @onready var beacons_root: Node3D = $DistrictBeacons
 @onready var race_manager: RaceManager = get_node_or_null("RaceManager") as RaceManager
 @onready var city_hud: CanvasLayer = $UI/SharedCityHUD
@@ -54,12 +57,12 @@ func _ready() -> void:
 		lighting.apply_preset(clampi(StreetSettings.lighting_preset, 0, 2))
 		_update_lighting_hud()
 
+	PlayerProfileScript.ensure_loaded()
+	_spawn_player_vehicle_from_profile()
+
 	_spawn_district_beacons()
 	_setup_race_system()
 	_setup_navigation_map()
-
-	if vehicle and vehicle.has_signal("notice_requested"):
-		vehicle.notice_requested.connect(func(msg: String): city_hud.show_notice(msg, 2.8))
 
 	if not Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
 		Input.joy_connection_changed.connect(_on_joy_connection_changed)
@@ -78,6 +81,104 @@ func _ready() -> void:
 	if city_hud:
 		var info: Dictionary = StreetCityLayout.DISTRICTS.get(_initial_district, StreetCityLayout.DISTRICTS["hub"])
 		city_hud.show_notice("NAYAGARH // %s" % String(info.get("summary", "")), 4.5)
+
+
+func _spawn_player_vehicle_from_profile() -> bool:
+	PlayerProfileScript.ensure_loaded()
+	var vdef := PlayerProfileScript.get_selected_definition()
+	var paint: Variant = PlayerProfileScript.get_vehicle_paint(vdef.vehicle_id) if vdef else null
+	return spawn_player_vehicle(vdef, paint, null, true)
+
+
+func spawn_player_vehicle(
+	definition: VehicleDefinition = null,
+	custom_paint: Variant = null,
+	spawn_transform: Variant = null,
+	allow_fallback: bool = true
+) -> bool:
+	if race_manager and race_manager.is_race_active():
+		push_warning("[StreetCityWorld] Cannot replace player vehicle while race is active.")
+		return false
+	if vehicle != null and is_instance_valid(vehicle) and vehicle.is_occupied:
+		push_warning("[StreetCityWorld] Cannot replace player vehicle while occupied.")
+		return false
+
+	var res := VehicleSpawnerScript.spawn_vehicle(definition, custom_paint, false)
+	if not bool(res.get("ok", false)) or not (res.get("vehicle") is StreetVehicle):
+		var err_msg := String(res.get("error", "Unknown vehicle spawn error."))
+		if not allow_fallback:
+			push_warning("[StreetCityWorld] Rejected player vehicle replacement (%s); keeping active vehicle." % err_msg)
+			return false
+		push_warning("[StreetCityWorld] Selected vehicle failed to spawn (%s); falling back to default Sedan." % err_msg)
+		var fallback_def := VehicleCatalogScript.get_default_definition()
+		if fallback_def != null and fallback_def != definition:
+			var fallback_paint := PlayerProfileScript.get_vehicle_paint(fallback_def.vehicle_id)
+			res = VehicleSpawnerScript.spawn_vehicle(fallback_def, fallback_paint, false)
+		if not bool(res.get("ok", false)) or not (res.get("vehicle") is StreetVehicle):
+			if vehicle != null and is_instance_valid(vehicle):
+				return false
+			var emergency := VEHICLE_SCENE.instantiate() as StreetVehicle
+			if not emergency:
+				push_error("[StreetCityWorld] Emergency fallback StreetVehicle instantiation failed.")
+				return false
+			res = {"ok": true, "vehicle": emergency, "error": ""}
+
+	var new_car := res.get("vehicle") as StreetVehicle
+	if new_car == null:
+		return false
+
+	new_car.ai_controlled = false
+	new_car.showcase_mode = false
+
+	var old_car := vehicle if (vehicle != null and is_instance_valid(vehicle)) else (get_node_or_null("StreetVehicle") as StreetVehicle)
+	if spawn_transform is Transform3D:
+		new_car.global_transform = spawn_transform as Transform3D
+	elif old_car != null and is_instance_valid(old_car):
+		new_car.global_transform = old_car.global_transform
+	else:
+		var d_info: Dictionary = StreetCityLayout.DISTRICTS.get(_initial_district, StreetCityLayout.DISTRICTS["hub"])
+		new_car.global_transform = Transform3D(Basis.IDENTITY, d_info.get("spawn_car", Vector3(-4.5, 0.02, -114.0)) as Vector3)
+
+	var old_had_parent := false
+	var old_parent: Node = null
+	if old_car != null and is_instance_valid(old_car):
+		old_parent = old_car.get_parent()
+		if old_parent == self:
+			old_had_parent = true
+			remove_child(old_car)
+
+	new_car.name = "StreetVehicle"
+	add_child(new_car)
+	if new_car.get_parent() != self or not new_car.is_inside_tree():
+		push_warning("[StreetCityWorld] Failed to mount replacement StreetVehicle; restoring previous vehicle.")
+		if is_instance_valid(new_car):
+			if new_car.get_parent() == self:
+				remove_child(new_car)
+			new_car.queue_free()
+		if old_car != null and is_instance_valid(old_car) and old_had_parent and old_car.get_parent() == null:
+			old_car.name = "StreetVehicle"
+			add_child(old_car)
+			vehicle = old_car
+		return false
+
+	if old_car != null and is_instance_valid(old_car):
+		if old_car.notice_requested.is_connected(_on_vehicle_notice_requested):
+			old_car.notice_requested.disconnect(_on_vehicle_notice_requested)
+		if old_car.is_in_group("vehicle"):
+			old_car.remove_from_group("vehicle")
+		old_car.queue_free()
+
+	vehicle = new_car
+	if not vehicle.notice_requested.is_connected(_on_vehicle_notice_requested):
+		vehicle.notice_requested.connect(_on_vehicle_notice_requested)
+	if race_manager and not race_manager._racers.is_empty():
+		race_manager.update_player_vehicle(vehicle)
+	return true
+
+
+func _on_vehicle_notice_requested(msg: String) -> void:
+	if city_hud:
+		city_hud.show_notice(msg, 2.8)
 
 
 func _spawn_district_beacons() -> void:
@@ -381,6 +482,11 @@ func warp_to_district(district_id: String, is_boot: bool = false) -> void:
 		vehicle.global_position = spawn_c
 		vehicle.velocity = Vector3.ZERO
 		vehicle.rotation = Vector3.ZERO
+		vehicle._forward_speed = 0.0
+		vehicle._prev_forward_speed = 0.0
+		vehicle._steer_angle = 0.0
+		vehicle._yaw_rate = 0.0
+		vehicle._chase_world_yaw = 0.0
 		if streamer and streamer.has_method("force_update_streaming"):
 			streamer.force_update_streaming(spawn_c)
 	else:
@@ -400,6 +506,11 @@ func warp_to_district(district_id: String, is_boot: bool = false) -> void:
 			vehicle.global_position = spawn_c
 			vehicle.velocity = Vector3.ZERO
 			vehicle.rotation = Vector3.ZERO
+			vehicle._forward_speed = 0.0
+			vehicle._prev_forward_speed = 0.0
+			vehicle._steer_angle = 0.0
+			vehicle._yaw_rate = 0.0
+			vehicle._chase_world_yaw = 0.0
 
 	if not is_boot and city_hud:
 		city_hud.show_notice("ARRIVED // %s" % String(d["name"]), 2.8)
