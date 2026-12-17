@@ -8,6 +8,8 @@ const VehicleCatalogScript := preload("res://game/vehicles/vehicle_catalog.gd")
 
 const PROFILE_PATH := "user://player_profile.cfg"
 const DEFAULT_VEHICLE_ID := VehicleCatalogScript.DEFAULT_VEHICLE_ID
+const FALLBACK_DEFINITION_PATH := "res://game/vehicles/definitions/vikas_street_sedan.tres"
+const FALLBACK_SCENE_PATH := "res://game/vehicles/street_vehicle.tscn"
 
 static var selected_vehicle_id: String = DEFAULT_VEHICLE_ID
 static var owned_vehicle_ids: Array[String] = []
@@ -36,6 +38,12 @@ static func reset_to_defaults() -> void:
 		selected_vehicle_id = owned_vehicle_ids[0] if not owned_vehicle_ids.is_empty() else DEFAULT_VEHICLE_ID
 	vehicle_paints.clear()
 	_loaded = true
+
+
+static func ensure_loaded() -> bool:
+	if _loaded:
+		return true
+	return load_profile()
 
 
 static func load_profile() -> bool:
@@ -107,14 +115,14 @@ static func load_from_path(path: String, force_io: bool = false) -> bool:
 				clean_paints[vid] = Color.html(String(pv))
 	vehicle_paints = clean_paints
 	_loaded = true
+	_sanitize_state()
 	return true
 
 
 static func save_to_path(path: String, force_io: bool = false) -> bool:
 	if is_automated_cli() and not force_io:
 		return false
-	if not _loaded:
-		reset_to_defaults()
+	ensure_loaded()
 	_sanitize_state()
 
 	var cfg := ConfigFile.new()
@@ -146,13 +154,19 @@ static func _sanitize_state() -> void:
 		valid_owned.insert(0, DEFAULT_VEHICLE_ID)
 	owned_vehicle_ids = valid_owned
 
-	if not VehicleCatalogScript.has_vehicle(selected_vehicle_id) or not owned_vehicle_ids.has(selected_vehicle_id):
+	var clean_sel := selected_vehicle_id.strip_edges()
+	if VehicleCatalogScript.has_vehicle(clean_sel) and owned_vehicle_ids.has(clean_sel):
+		selected_vehicle_id = clean_sel
+	elif VehicleCatalogScript.has_vehicle(DEFAULT_VEHICLE_ID) and owned_vehicle_ids.has(DEFAULT_VEHICLE_ID):
+		selected_vehicle_id = DEFAULT_VEHICLE_ID
+	elif not owned_vehicle_ids.is_empty():
+		selected_vehicle_id = owned_vehicle_ids[0]
+	else:
 		selected_vehicle_id = DEFAULT_VEHICLE_ID
 
 
 static func select_vehicle(vehicle_id: String) -> bool:
-	if not _loaded:
-		reset_to_defaults()
+	ensure_loaded()
 	var clean_id := vehicle_id.strip_edges()
 	if not VehicleCatalogScript.has_vehicle(clean_id) or not owned_vehicle_ids.has(clean_id):
 		return false
@@ -161,14 +175,37 @@ static func select_vehicle(vehicle_id: String) -> bool:
 
 
 static func get_selected_definition() -> VehicleDefinition:
-	if not _loaded:
-		reset_to_defaults()
-	return VehicleCatalogScript.get_definition(selected_vehicle_id)
+	ensure_loaded()
+	_sanitize_state()
+
+	var vdef := VehicleCatalogScript.find_definition(selected_vehicle_id)
+	if vdef != null and vdef.is_valid_definition() and owned_vehicle_ids.has(vdef.vehicle_id):
+		return vdef
+
+	var fallback := VehicleCatalogScript.get_default_definition()
+	if fallback != null and fallback.is_valid_definition():
+		if owned_vehicle_ids.has(fallback.vehicle_id):
+			selected_vehicle_id = fallback.vehicle_id
+		return fallback
+
+	return _create_emergency_default_definition()
+
+
+static func _create_emergency_default_definition() -> VehicleDefinition:
+	if ResourceLoader.exists(FALLBACK_DEFINITION_PATH):
+		var res := ResourceLoader.load(FALLBACK_DEFINITION_PATH)
+		if res is VehicleDefinition and (res as VehicleDefinition).is_valid_definition():
+			return res as VehicleDefinition
+	var emergency := VehicleCatalogScript.VehicleDefScript.new() as VehicleDefinition
+	emergency.vehicle_id = DEFAULT_VEHICLE_ID
+	emergency.display_name = "Vikas Street Sedan"
+	if ResourceLoader.exists(FALLBACK_SCENE_PATH):
+		emergency.vehicle_scene = ResourceLoader.load(FALLBACK_SCENE_PATH) as PackedScene
+	return emergency
 
 
 static func set_vehicle_paint(vehicle_id: String, color: Color) -> bool:
-	if not _loaded:
-		reset_to_defaults()
+	ensure_loaded()
 	var clean_id := vehicle_id.strip_edges()
 	if not VehicleCatalogScript.has_vehicle(clean_id):
 		return false
@@ -177,10 +214,11 @@ static func set_vehicle_paint(vehicle_id: String, color: Color) -> bool:
 
 
 static func get_vehicle_paint(vehicle_id: String) -> Color:
-	if not _loaded:
-		reset_to_defaults()
+	ensure_loaded()
 	var clean_id := vehicle_id.strip_edges()
 	if vehicle_paints.has(clean_id) and vehicle_paints[clean_id] is Color:
 		return vehicle_paints[clean_id] as Color
-	var vdef := VehicleCatalogScript.get_definition(clean_id)
+	var vdef := VehicleCatalogScript.find_definition(clean_id)
+	if vdef == null:
+		vdef = VehicleCatalogScript.get_default_definition()
 	return vdef.default_paint_color if vdef else Color(0.11, 0.13, 0.16, 1.0)

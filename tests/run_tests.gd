@@ -1,0 +1,35 @@
+## Headless SceneTree test runner for THE JOY OF RACING.
+## Usage: godot --headless --path . --script res://tests/run_tests.gd
+extends SceneTree
+
+const TestPlayerProfile := preload("res://tests/test_player_profile.gd")
+const TestVehicleSpawner := preload("res://tests/test_vehicle_spawner.gd")
+
+
+func _initialize() -> void:
+	_run_all.call_deferred()
+
+
+func _run_all() -> void:
+	await process_frame
+	var suites := [
+		TestPlayerProfile.new(),
+		TestVehicleSpawner.new(),
+	]
+
+	var total_passed := 0
+	var total_failed := 0
+
+	for suite in suites:
+		var result: Dictionary = suite.run(root)
+		var s_name := String(result.get("suite", "Unknown"))
+		var s_pass := int(result.get("passed", 0))
+		var s_fail := int(result.get("failed", 0))
+		total_passed += s_pass
+		total_failed += s_fail
+		print("[TEST] %-18s  passed=%d  failed=%d" % [s_name, s_pass, s_fail])
+		for err in result.get("errors", []):
+			printerr("  [FAIL] [%s] %s" % [s_name, String(err)])
+
+	print("[TEST] TOTAL: passed=%d  failed=%d" % [total_passed, total_failed])
+	quit(0 if total_failed == 0 else 1)
