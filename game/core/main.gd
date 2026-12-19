@@ -97,6 +97,15 @@ func enter_street_city(spawn_district: String = "hub") -> void:
 
 	if world.has_signal("return_to_menu_requested"):
 		world.return_to_menu_requested.connect(show_main_menu)
+	if world.has_signal("garage_overlay_toggled"):
+		world.garage_overlay_toggled.connect(_on_city_garage_toggled)
+
+
+func _on_city_garage_toggled(is_open: bool) -> void:
+	if is_open:
+		current_state = AppState.GARAGE
+	elif _active_child and is_instance_valid(_active_child):
+		current_state = AppState.STREET_CITY
 
 
 func _on_enter_city_requested(spawn_district: String) -> void:

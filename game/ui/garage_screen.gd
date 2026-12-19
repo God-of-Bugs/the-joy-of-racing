@@ -6,6 +6,7 @@ extends Control
 const StreetInput := preload("res://game/core/street_input.gd")
 
 signal back_requested
+signal vehicle_confirmed(vehicle_id: String)
 
 const ORBIT_TARGET := Vector3(0.0, 0.54, 0.0)
 const DEFAULT_ORBIT_YAW := deg_to_rad(-142.0)
@@ -69,10 +70,13 @@ var _dragging_orbit: bool = false
 var _style_card_normal: StyleBoxFlat = null
 var _style_card_preview: StyleBoxFlat = null
 var _style_card_selected: StyleBoxFlat = null
+var _back_button_text_override: String = ""
 
 
 func _ready() -> void:
 	_build_roster_styles()
+	if not _back_button_text_override.is_empty():
+		back_btn.text = _back_button_text_override
 	back_btn.pressed.connect(func(): back_requested.emit())
 	prev_btn.pressed.connect(func(): step_preview(-1))
 	next_btn.pressed.connect(func(): step_preview(1))
@@ -119,8 +123,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event.is_action_pressed("ui_cancel"):
+		var vp := get_viewport()
+		if vp:
+			vp.set_input_as_handled()
 		back_requested.emit()
-		get_viewport().set_input_as_handled()
 		return
 
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -411,7 +417,14 @@ func confirm_selection() -> bool:
 
 	_refresh_details_ui(vdef)
 	_refresh_roster_buttons()
+	vehicle_confirmed.emit(vdef.vehicle_id)
 	return true
+
+
+func set_back_button_text(text_str: String) -> void:
+	_back_button_text_override = text_str
+	if is_node_ready() and back_btn:
+		back_btn.text = text_str
 
 
 func orbit_by(delta_yaw: float, delta_pitch: float) -> void:

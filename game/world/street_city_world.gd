@@ -9,6 +9,11 @@ const VehicleCatalogScript := preload("res://game/vehicles/vehicle_catalog.gd")
 const VehicleSpawnerScript := preload("res://game/vehicles/vehicle_spawner.gd")
 const StreetCityLayout := preload("res://game/world/street_city_layout.gd")
 const DistrictBeacon := preload("res://game/world/district_beacon.gd")
+const ShowroomEntrance := preload("res://game/world/showroom_entrance.gd")
+const GARAGE_SCENE := preload("res://game/ui/garage_screen.tscn")
+const SURYA_MOTORS_ENTRANCE_POS := ShowroomEntrance.DEFAULT_WORLD_POS
+const SURYA_MOTORS_DELIVERY_POS := Vector3(6.6, 0.02, -85.0)
+const GARAGE_REOPEN_COOLDOWN_MS := 400
 const RaceDefinition := preload("res://game/race/race_definition.gd")
 const RaceManager := preload("res://game/race/race_manager.gd")
 const RaceAIController := preload("res://game/race/race_ai_controller.gd")
@@ -19,6 +24,7 @@ const WorldMapOverlay := preload("res://game/ui/world_map_overlay.gd")
 const VEHICLE_SCENE := preload("res://game/vehicles/street_vehicle.tscn")
 
 signal return_to_menu_requested
+signal garage_overlay_toggled(is_open: bool)
 
 @onready var streamer: Node3D = $NexusCityStreamer
 @onready var lighting: Node = $StreetLightingController
@@ -44,6 +50,16 @@ var _wp_pos: Vector3 = Vector3.ZERO
 var _wp_points: PackedVector2Array = PackedVector2Array()
 var _wp_route_dist: float = 0.0
 var _wp_last_calc_pos: Vector2 = Vector2(99999.0, 99999.0)
+var _showroom_entrance: ShowroomEntrance = null
+var _garage_overlay_layer: CanvasLayer = null
+var _garage_screen: GarageScreen = null
+var _garage_open: bool = false
+var _garage_prev_vehicle_id: String = ""
+var _garage_prev_paint: Color = Color(-1.0, -1.0, -1.0, 1.0)
+var _garage_suspended_layers: Array[CanvasLayer] = []
+var _garage_prev_pause_process_mode: Node.ProcessMode = Node.PROCESS_MODE_ALWAYS
+var _garage_prev_map_process_mode: Node.ProcessMode = Node.PROCESS_MODE_ALWAYS
+var _garage_reopen_cooldown_until_ms: int = 0
 
 
 func set_initial_district(district_id: String) -> void:
@@ -61,6 +77,7 @@ func _ready() -> void:
 	_spawn_player_vehicle_from_profile()
 
 	_spawn_district_beacons()
+	_spawn_showroom_entrance()
 	_setup_race_system()
 	_setup_navigation_map()
 
@@ -181,6 +198,177 @@ func _on_vehicle_notice_requested(msg: String) -> void:
 		city_hud.show_notice(msg, 2.8)
 
 
+func _spawn_showroom_entrance() -> void:
+	if _showroom_entrance and is_instance_valid(_showroom_entrance):
+		return
+	_showroom_entrance = ShowroomEntrance.new()
+	_showroom_entrance.position = SURYA_MOTORS_ENTRANCE_POS
+	_showroom_entrance.configure()
+	_showroom_entrance.garage_requested.connect(_on_showroom_garage_requested)
+	add_child(_showroom_entrance)
+
+
+func get_showroom_entrance() -> ShowroomEntrance:
+	return _showroom_entrance
+
+
+func is_garage_open() -> bool:
+	return _garage_open
+
+
+func _on_showroom_garage_requested(_by: Node) -> void:
+	open_showroom_garage()
+
+
+func open_showroom_garage() -> bool:
+	if _garage_open:
+		return false
+	if Time.get_ticks_msec() < _garage_reopen_cooldown_until_ms:
+		return false
+	if vehicle != null and is_instance_valid(vehicle) and vehicle.is_occupied:
+		return false
+	if pause_menu and "is_open" in pause_menu and pause_menu.is_open:
+		return false
+	if world_map and "is_open" in world_map and world_map.is_open:
+		return false
+	if race_manager and race_manager.is_race_active():
+		if city_hud:
+			city_hud.show_notice("Finish or abort the active race before entering the Garage.", 3.0)
+		return false
+	if race_manager and race_manager.state == RaceManager.RaceState.COMPLETED:
+		if race_hud:
+			race_hud.hide_results()
+		race_manager.abort_to_free_roam()
+
+	PlayerProfileScript.ensure_loaded()
+	var cur_def: VehicleDefinition = vehicle.vehicle_definition if (vehicle != null and is_instance_valid(vehicle) and vehicle.vehicle_definition != null) else PlayerProfileScript.get_selected_definition()
+	_garage_prev_vehicle_id = cur_def.vehicle_id if cur_def else PlayerProfileScript.selected_vehicle_id
+	_garage_prev_paint = vehicle.body_paint_color if (vehicle != null and is_instance_valid(vehicle) and vehicle.body_paint_color.r >= 0.0) else PlayerProfileScript.get_vehicle_paint(_garage_prev_vehicle_id)
+
+	var garage_inst := GARAGE_SCENE.instantiate() as GarageScreen
+	if not garage_inst:
+		push_warning("[StreetCityWorld] Failed to instantiate GarageScreen overlay.")
+		return false
+
+	_suspend_world_for_garage()
+
+	_garage_overlay_layer = CanvasLayer.new()
+	_garage_overlay_layer.name = "GarageOverlayLayer"
+	_garage_overlay_layer.layer = 50
+	_garage_overlay_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+
+	garage_inst.set_back_button_text("RETURN TO CITY [ESC]")
+	garage_inst.back_requested.connect(close_showroom_garage)
+	_garage_overlay_layer.add_child(garage_inst)
+
+	var ui_root := get_node_or_null("UI")
+	if ui_root:
+		ui_root.add_child(_garage_overlay_layer)
+	else:
+		add_child(_garage_overlay_layer)
+
+	_garage_screen = garage_inst
+	_garage_open = true
+	garage_overlay_toggled.emit(true)
+	return true
+
+
+func close_showroom_garage() -> void:
+	if not _garage_open:
+		return
+	_garage_open = false
+
+	if _garage_overlay_layer and is_instance_valid(_garage_overlay_layer):
+		if _garage_overlay_layer.get_parent():
+			_garage_overlay_layer.get_parent().remove_child(_garage_overlay_layer)
+		_garage_overlay_layer.queue_free()
+	_garage_overlay_layer = null
+	_garage_screen = null
+
+	_restore_world_from_garage()
+
+	PlayerProfileScript.ensure_loaded()
+	var next_def := PlayerProfileScript.get_selected_definition()
+	var next_id := next_def.vehicle_id if next_def else PlayerProfileScript.selected_vehicle_id
+	var next_paint := PlayerProfileScript.get_vehicle_paint(next_id)
+	var changed := (next_id != _garage_prev_vehicle_id) or (not next_paint.is_equal_approx(_garage_prev_paint))
+
+	if changed and next_def != null:
+		var delivery_xf := Transform3D(Basis.IDENTITY, SURYA_MOTORS_DELIVERY_POS)
+		var has_existing := (vehicle != null and is_instance_valid(vehicle))
+		if spawn_player_vehicle(next_def, next_paint, delivery_xf, not has_existing):
+			if city_hud:
+				city_hud.show_notice("SURYA MOTORS // Delivered %s" % next_def.display_name, 3.2)
+		elif city_hud:
+			city_hud.show_notice("SURYA MOTORS // Delivery failed — kept current vehicle.", 3.5)
+
+	garage_overlay_toggled.emit(false)
+
+
+func _suspend_world_for_garage() -> void:
+	_garage_suspended_layers.clear()
+	var ui_root := get_node_or_null("UI")
+	if ui_root:
+		for c in ui_root.get_children():
+			if c is CanvasLayer and (c as CanvasLayer).visible:
+				(c as CanvasLayer).visible = false
+				_garage_suspended_layers.append(c as CanvasLayer)
+	if player:
+		var p_hud := player.get_node_or_null("CanvasLayer") as CanvasLayer
+		if p_hud and p_hud.visible:
+			p_hud.visible = false
+			_garage_suspended_layers.append(p_hud)
+		if player.has_method("set_player_control_enabled"):
+			player.set_player_control_enabled(false)
+
+	if pause_menu:
+		_garage_prev_pause_process_mode = pause_menu.process_mode
+		pause_menu.process_mode = Node.PROCESS_MODE_DISABLED
+	if world_map:
+		_garage_prev_map_process_mode = world_map.process_mode
+		world_map.process_mode = Node.PROCESS_MODE_DISABLED
+
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().paused = true
+
+
+func _restore_world_from_garage() -> void:
+	get_tree().paused = false
+	for layer_node in _garage_suspended_layers:
+		if layer_node and is_instance_valid(layer_node):
+			layer_node.visible = true
+	_garage_suspended_layers.clear()
+
+	if pause_menu and is_instance_valid(pause_menu):
+		pause_menu.process_mode = _garage_prev_pause_process_mode
+	if world_map and is_instance_valid(world_map):
+		world_map.process_mode = _garage_prev_map_process_mode
+
+	if player and is_instance_valid(player):
+		if "_last_interact_time" in player:
+			player._last_interact_time = Time.get_ticks_msec() / 1000.0
+		if player.has_method("set_player_control_enabled"):
+			player.set_player_control_enabled(true)
+		var p_cam := player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D") as Camera3D
+		if p_cam:
+			p_cam.make_current()
+
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_garage_reopen_cooldown_until_ms = Time.get_ticks_msec() + GARAGE_REOPEN_COOLDOWN_MS
+
+
+func _exit_tree() -> void:
+	if _garage_open:
+		_garage_open = false
+		if is_inside_tree() and get_tree():
+			get_tree().paused = false
+	_garage_overlay_layer = null
+	_garage_screen = null
+	_garage_suspended_layers.clear()
+
+
 func _spawn_district_beacons() -> void:
 	if not beacons_root:
 		return
@@ -197,6 +385,8 @@ func _spawn_district_beacons() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _garage_open:
+		return
 	if pause_menu and "is_open" in pause_menu and pause_menu.is_open:
 		return
 	if event.is_action_pressed("toggle_map"):
