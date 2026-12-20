@@ -177,7 +177,7 @@ func _refresh_controls_body() -> void:
 	var horn_gp := StreetInput.get_horn_button_label(StreetSettings.horn_joy_button)
 	controls_body.text = (
 		"KEYBOARD\n"
-		+ "  W / A / S / D  —  Move On Foot / Accelerate & Steer Car\n"
+		+ "  W / A / S / D  or  Arrow Keys  —  Move On Foot / Accelerate & Steer Car\n"
 		+ "  H  —  Car Horn (hold to honk)    |    M  —  World Map & GPS Waypoint\n"
 		+ "  Space  —  Handbrake / Drift Slip    |    Shift / Ctrl  —  Sprint / Crouch\n"
 		+ "  E  —  Enter / Exit Car & District Beacons    |    Tab / L / Esc  —  Target / Time / Pause\n\n"

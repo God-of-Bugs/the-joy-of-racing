@@ -428,6 +428,8 @@ func _exit_vehicle_at(exit_xform: Transform3D) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	_last_toggle_time = now
 	is_occupied = false
+	if not ai_controlled and not showcase_mode:
+		StreetInput.release_all_virtual_controls()
 	_steer_angle = 0.0
 	_yaw_rate = 0.0
 	_forward_speed = 0.0
@@ -535,15 +537,18 @@ func _physics_process(delta: float) -> void:
 	var active_grip := lateral_grip
 	_hud_handbrake_active = false
 
+	if not ai_controlled:
+		StreetInput.prune_stale_virtual_sources()
+
 	var has_driver := is_occupied or ai_controlled
 	if horn_node:
-		var honk_now := is_occupied and not ai_controlled and not paused and Input.is_action_pressed("vehicle_horn")
+		var honk_now := is_occupied and not ai_controlled and not paused and StreetInput.is_horn_pressed()
 		horn_node.set_honk_pressed(honk_now)
 
 	if has_driver and not paused and not race_controls_locked:
-		var throttle: float = _ai_throttle if ai_controlled else clampf(Input.get_action_strength("move_forward") - Input.get_action_strength("move_back"), -1.0, 1.0)
-		var steer_in: float = _ai_steer_in if ai_controlled else clampf(Input.get_action_strength("move_left") - Input.get_action_strength("move_right"), -1.0, 1.0)
-		var handbrake: bool = _ai_handbrake if ai_controlled else Input.is_action_pressed("handbrake")
+		var throttle: float = _ai_throttle if ai_controlled else StreetInput.get_vehicle_throttle()
+		var steer_in: float = _ai_steer_in if ai_controlled else StreetInput.get_vehicle_steer()
+		var handbrake: bool = _ai_handbrake if ai_controlled else StreetInput.is_handbrake_pressed()
 		_hud_handbrake_active = handbrake
 
 		var speed_ratio := clampf(absf(_forward_speed) / maxf(max_forward_speed, 0.01), 0.0, 1.0)

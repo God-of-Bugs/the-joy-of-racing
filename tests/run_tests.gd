@@ -7,6 +7,7 @@ const TestVehicleSpawner := preload("res://tests/test_vehicle_spawner.gd")
 const TestCityVehicleH2D2 := preload("res://tests/test_city_vehicle_integration.gd")
 const TestShowroomGarageH2D3 := preload("res://tests/test_showroom_garage_overlay.gd")
 const TestRaceNavigationH4Nav := preload("res://tests/test_race_navigation.gd")
+const TestStreetInputH4 := preload("res://tests/test_street_input.gd")
 
 
 func _initialize() -> void:
@@ -21,6 +22,7 @@ func _run_all() -> void:
 		TestCityVehicleH2D2.new(),
 		TestShowroomGarageH2D3.new(),
 		TestRaceNavigationH4Nav.new(),
+		TestStreetInputH4.new(),
 	]
 
 	var total_passed := 0

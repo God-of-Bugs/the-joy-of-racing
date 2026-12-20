@@ -5,6 +5,7 @@ class_name WorldMapOverlay
 extends CanvasLayer
 
 const WorldMapDatabaseScript := preload("res://game/world/map/world_map_database.gd")
+const StreetInput := preload("res://game/core/street_input.gd")
 
 signal map_toggled(is_open: bool)
 signal waypoint_selected(dest_name: String, world_pos: Vector3)
@@ -86,6 +87,7 @@ func set_map_database(db: WorldMapDatabase) -> void:
 func open_map() -> void:
 	if is_open:
 		return
+	StreetInput.release_all_virtual_controls()
 	is_open = true
 	_prev_mouse_mode = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

@@ -4,6 +4,7 @@ class_name StreetCityWorld
 extends Node3D
 
 const StreetSettings := preload("res://game/core/street_settings.gd")
+const StreetInput := preload("res://game/core/street_input.gd")
 const PlayerProfileScript := preload("res://game/core/player_profile.gd")
 const VehicleCatalogScript := preload("res://game/vehicles/vehicle_catalog.gd")
 const VehicleSpawnerScript := preload("res://game/vehicles/vehicle_spawner.gd")
@@ -70,6 +71,8 @@ func set_initial_district(district_id: String) -> void:
 
 
 func _ready() -> void:
+	add_to_group("street_city_world")
+	StreetInput.claim_virtual_lifecycle_owner(get_instance_id())
 	StreetSettings.load_and_apply()
 	if lighting and lighting.has_method("apply_preset"):
 		lighting.apply_preset(clampi(StreetSettings.lighting_preset, 0, 2))
@@ -308,6 +311,7 @@ func close_showroom_garage() -> void:
 
 
 func _suspend_world_for_garage() -> void:
+	StreetInput.release_all_virtual_controls()
 	_garage_suspended_layers.clear()
 	var ui_root := get_node_or_null("UI")
 	if ui_root:
@@ -366,6 +370,7 @@ func _exit_tree() -> void:
 		_garage_open = false
 		if is_inside_tree() and get_tree():
 			get_tree().paused = false
+	StreetInput.clear_virtual_sources_if_owner(get_instance_id())
 	_garage_overlay_layer = null
 	_garage_screen = null
 	_garage_suspended_layers.clear()

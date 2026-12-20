@@ -83,6 +83,7 @@ static func _apply_deferred_focus(ctrl: Control) -> void:
 func open_pause() -> void:
 	if is_open:
 		return
+	StreetInput.release_all_virtual_controls()
 	is_open = true
 	_prev_mouse_mode = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

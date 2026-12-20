@@ -251,18 +251,14 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 
-	if Input.is_action_pressed("sprint") and is_crouching:
+	StreetInput.prune_stale_virtual_sources()
+	var sprinting := StreetInput.is_sprint_pressed()
+	if sprinting and is_crouching:
 		set_crouching(false)
 
-	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	if absf(input_dir.y) < 0.05 and not Input.get_connected_joypads().is_empty():
-		var stick_y := Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)
-		if absf(stick_y) > StreetInput.STICK_DEADZONE:
-			input_dir.y = clampf(stick_y, -1.0, 1.0)
-			if input_dir.length() > 1.0:
-				input_dir = input_dir.normalized()
+	var input_dir := StreetInput.get_move_vector()
 	var dir := (Basis(Vector3.UP, pivot.global_rotation.y) * Vector3(input_dir.x, 0, input_dir.y)).normalized()
-	var target_speed := crouch_speed if is_crouching else (sprint_speed if Input.is_action_pressed("sprint") else walk_speed)
+	var target_speed := crouch_speed if is_crouching else (sprint_speed if sprinting else walk_speed)
 
 	if dir != Vector3.ZERO:
 		_interact_turn_timer = 0.0

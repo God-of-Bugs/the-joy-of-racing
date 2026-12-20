@@ -34,10 +34,14 @@ func _ensure_base_inputs() -> void:
 
 func _clear_active_child() -> void:
 	get_tree().paused = false
+	var clearing_gameplay_city := (_active_child != null and is_instance_valid(_active_child) and _active_child.is_in_group("street_city_world"))
+	var clearing_owner_id: int = _active_child.get_instance_id() if clearing_gameplay_city else 0
 	if _active_child and is_instance_valid(_active_child):
 		scene_host.remove_child(_active_child)
 		_active_child.queue_free()
 	_active_child = null
+	if clearing_gameplay_city:
+		StreetInput.clear_virtual_sources_if_owner(clearing_owner_id)
 
 
 func show_main_menu() -> void:

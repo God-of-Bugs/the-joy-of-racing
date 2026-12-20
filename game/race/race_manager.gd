@@ -6,6 +6,7 @@ extends Node3D
 const RaceDefScript := preload("res://game/race/race_definition.gd")
 const RaceGateScript := preload("res://game/race/race_checkpoint.gd")
 const WorldMapDatabaseScript := preload("res://game/world/map/world_map_database.gd")
+const StreetInput := preload("res://game/core/street_input.gd")
 
 const WRONG_WAY_HEADING_DOT := -0.35
 const WRONG_WAY_MIN_FORWARD_SPEED := 3.5
@@ -452,13 +453,14 @@ func _complete_race() -> void:
 	if _finish_triggered:
 		return
 	_finish_triggered = true
+	StreetInput.release_all_virtual_controls()
 	for r in _racers:
 		var veh := r["vehicle"] as StreetVehicle
 		var ai := r["ai"] as RaceAIController
 		if ai:
 			ai.set_active(false)
 		if veh:
-			veh.race_controls_locked = false if bool(r["is_player"]) else true
+			veh.race_controls_locked = true
 	_set_off_route(false)
 	_wrong_way_timer = 0.0
 	_wrong_way_recover_timer = 0.0
