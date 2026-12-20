@@ -6,7 +6,7 @@ extends Area3D
 
 signal gate_triggered(gate: RaceCheckpoint, body: Node3D)
 
-enum VisualState { INACTIVE, NEXT_TARGET, START_READY, FINISH_READY }
+enum VisualState { INACTIVE, NEXT_TARGET, UPCOMING_SECONDARY, START_READY, FINISH_READY }
 
 @export var checkpoint_index: int = 0
 @export var is_finish_gate: bool = false
@@ -124,6 +124,11 @@ func set_visual_state(state: VisualState) -> void:
 			emit = 2.2
 			ground_alpha = 0.52
 			show_arch = true
+		VisualState.UPCOMING_SECONDARY:
+			col = Color(0.98, 0.76, 0.22, 0.56)
+			emit = 0.82
+			ground_alpha = 0.22
+			show_arch = true
 		VisualState.START_READY:
 			col = Color(0.98, 0.68, 0.18, 0.92)
 			emit = 2.0
@@ -148,6 +153,10 @@ func set_visual_state(state: VisualState) -> void:
 	if _label_3d:
 		_label_3d.visible = show_arch or is_finish_gate
 		_label_3d.modulate = Color(col.r, col.g, col.b, 1.0)
+		if is_finish_gate:
+			_label_3d.text = "NEXT: FINISH" if state == VisualState.UPCOMING_SECONDARY else "START / FINISH"
+		else:
+			_label_3d.text = ("NEXT: CP %d" % (checkpoint_index + 1)) if state == VisualState.UPCOMING_SECONDARY else ("CP %d" % (checkpoint_index + 1))
 
 
 func get_visual_state() -> VisualState:

@@ -19,6 +19,12 @@ signal free_roam_requested
 
 @onready var alert_panel: PanelContainer = $AlertPanel
 @onready var alert_lbl: Label = $AlertPanel/Margin/AlertLabel
+@onready var turn_guide_card: PanelContainer = get_node_or_null("TurnGuideCard") as PanelContainer
+@onready var turn_arrow_canvas: Control = get_node_or_null("TurnGuideCard/Margin/HBox/ArrowCanvas") as Control
+@onready var turn_dir_lbl: Label = get_node_or_null("TurnGuideCard/Margin/HBox/TextVBox/DirLabel") as Label
+@onready var turn_dist_lbl: Label = get_node_or_null("TurnGuideCard/Margin/HBox/TextVBox/DistLabel") as Label
+@onready var turn_then_lbl: Label = get_node_or_null("TurnGuideCard/Margin/HBox/TextVBox/ThenLabel") as Label
+@onready var wrong_way_banner: PanelContainer = get_node_or_null("WrongWayBanner") as PanelContainer
 
 @onready var results_overlay: CenterContainer = $ResultsOverlay
 @onready var res_race_lbl: Label = $ResultsOverlay/ResultsCard/Margin/VBox/RaceNameLabel
@@ -32,6 +38,11 @@ signal free_roam_requested
 var _countdown_hide_timer: float = 0.0
 var _alert_hide_timer: float = 0.0
 var _prev_mouse_mode_on_results: Input.MouseMode = Input.MOUSE_MODE_CAPTURED
+var _turn_dir: String = "STRAIGHT"
+var _turn_braking: bool = false
+var _turn_style: StyleBoxFlat = null
+var _wrong_way_active: bool = false
+var _wrong_way_pulse: float = 0.0
 
 
 func _ready() -> void:
@@ -41,6 +52,16 @@ func _ready() -> void:
 	alert_panel.visible = false
 	off_route_lbl.visible = false
 	results_overlay.visible = false
+	if turn_guide_card:
+		turn_guide_card.visible = false
+		var st := turn_guide_card.get_theme_stylebox("panel")
+		if st is StyleBoxFlat:
+			_turn_style = st.duplicate() as StyleBoxFlat
+			turn_guide_card.add_theme_stylebox_override("panel", _turn_style)
+	if turn_arrow_canvas and not turn_arrow_canvas.draw.is_connected(_on_turn_arrow_draw):
+		turn_arrow_canvas.draw.connect(_on_turn_arrow_draw)
+	if wrong_way_banner:
+		wrong_way_banner.visible = false
 
 	restart_btn.pressed.connect(func():
 		hide_results()
@@ -61,6 +82,9 @@ func _process(delta: float) -> void:
 		_alert_hide_timer = maxf(0.0, _alert_hide_timer - delta)
 		if _alert_hide_timer <= 0.0:
 			alert_panel.visible = false
+	if _wrong_way_active and wrong_way_banner:
+		_wrong_way_pulse += delta * 6.5
+		wrong_way_banner.modulate.a = 0.85 + 0.15 * sin(_wrong_way_pulse)
 
 
 func set_idle_preview(race_name: String) -> void:
@@ -75,6 +99,8 @@ func set_idle_preview(race_name: String) -> void:
 	results_overlay.visible = false
 	countdown_panel.visible = false
 	alert_panel.visible = false
+	hide_turn_guidance()
+	set_wrong_way(false)
 
 
 func update_race_telemetry(
@@ -118,6 +144,8 @@ func show_results(results: Dictionary) -> void:
 	countdown_panel.visible = false
 	alert_panel.visible = false
 	off_route_lbl.visible = false
+	hide_turn_guidance()
+	set_wrong_way(false)
 
 	var player_rank := int(results.get("player_rank", 1))
 	var total_racers := int(results.get("total_racers", 1))
@@ -161,6 +189,98 @@ func hide_results() -> void:
 	results_overlay.visible = false
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func update_turn_guidance(guidance: Dictionary) -> void:
+	if not turn_guide_card or not bool(guidance.get("valid", false)):
+		hide_turn_guidance()
+		return
+	turn_guide_card.visible = true
+	var dir_str := String(guidance.get("direction", "STRAIGHT"))
+	var label_str := String(guidance.get("display_label", dir_str))
+	var dist_m := int(roundf(float(guidance.get("distance_m", 0.0))))
+	var in_turn := bool(guidance.get("in_turn", false))
+	var braking := bool(guidance.get("braking", false))
+	var then_label := String(guidance.get("then_label", ""))
+
+	var changed_arrow := (_turn_dir != dir_str or _turn_braking != braking)
+	_turn_dir = dir_str
+	_turn_braking = braking
+
+	var accent := Color(0.98, 0.54, 0.16, 1.0) if braking else (Color(0.32, 0.92, 1.0, 1.0) if dir_str != "STRAIGHT" else Color(0.84, 0.92, 0.98, 0.95))
+	if _turn_style:
+		_turn_style.border_color = accent
+	if turn_dir_lbl:
+		turn_dir_lbl.text = label_str
+		turn_dir_lbl.add_theme_color_override("font_color", accent if braking else Color(0.95, 0.97, 0.99, 1.0))
+	if turn_dist_lbl:
+		turn_dist_lbl.text = "IN TURN" if in_turn else ("%d m" % dist_m)
+		turn_dist_lbl.add_theme_color_override("font_color", accent)
+	if turn_then_lbl:
+		if then_label.is_empty():
+			turn_then_lbl.visible = false
+		else:
+			turn_then_lbl.text = then_label
+			turn_then_lbl.visible = true
+	if changed_arrow and turn_arrow_canvas:
+		turn_arrow_canvas.queue_redraw()
+
+
+func hide_turn_guidance() -> void:
+	if turn_guide_card:
+		turn_guide_card.visible = false
+
+
+func set_wrong_way(active: bool) -> void:
+	_wrong_way_active = active
+	if wrong_way_banner:
+		wrong_way_banner.visible = active
+		if not active:
+			_wrong_way_pulse = 0.0
+			wrong_way_banner.modulate.a = 1.0
+
+
+func _on_turn_arrow_draw() -> void:
+	if not turn_arrow_canvas:
+		return
+	var sz := turn_arrow_canvas.size
+	var c := sz * 0.5
+	var col := Color(0.98, 0.54, 0.16, 1.0) if _turn_braking else (Color(0.32, 0.92, 1.0, 1.0) if _turn_dir != "STRAIGHT" else Color(0.86, 0.94, 0.99, 0.95))
+
+	if _turn_dir == "LEFT":
+		var stem := PackedVector2Array([
+			c + Vector2(6.0, 12.0),
+			c + Vector2(6.0, -3.0),
+			c + Vector2(-4.0, -3.0),
+		])
+		turn_arrow_canvas.draw_polyline(stem, col, 4.5, true)
+		var head := PackedVector2Array([
+			c + Vector2(-13.0, -3.0),
+			c + Vector2(-3.0, -11.0),
+			c + Vector2(-3.0, 5.0),
+		])
+		turn_arrow_canvas.draw_colored_polygon(head, col)
+	elif _turn_dir == "RIGHT":
+		var stem := PackedVector2Array([
+			c + Vector2(-6.0, 12.0),
+			c + Vector2(-6.0, -3.0),
+			c + Vector2(4.0, -3.0),
+		])
+		turn_arrow_canvas.draw_polyline(stem, col, 4.5, true)
+		var head := PackedVector2Array([
+			c + Vector2(13.0, -3.0),
+			c + Vector2(3.0, -11.0),
+			c + Vector2(3.0, 5.0),
+		])
+		turn_arrow_canvas.draw_colored_polygon(head, col)
+	else:
+		turn_arrow_canvas.draw_line(c + Vector2(0.0, 12.0), c + Vector2(0.0, -3.0), col, 4.5, true)
+		var head := PackedVector2Array([
+			c + Vector2(0.0, -13.0),
+			c + Vector2(8.0, -2.0),
+			c + Vector2(-8.0, -2.0),
+		])
+		turn_arrow_canvas.draw_colored_polygon(head, col)
 
 
 static func _apply_focus(ctrl: Control) -> void:

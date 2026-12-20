@@ -5,6 +5,14 @@ extends Node3D
 
 const RaceDefScript := preload("res://game/race/race_definition.gd")
 const RaceGateScript := preload("res://game/race/race_checkpoint.gd")
+const WorldMapDatabaseScript := preload("res://game/world/map/world_map_database.gd")
+
+const WRONG_WAY_HEADING_DOT := -0.35
+const WRONG_WAY_MIN_FORWARD_SPEED := 3.5
+const WRONG_WAY_MIN_BACK_PROGRESS := -2.5
+const WRONG_WAY_SUSTAIN_SEC := 0.80
+const WRONG_WAY_RECOVERY_SEC := 0.45
+const WRONG_WAY_GRACE_SEC := 1.00
 
 enum RaceState { IDLE, COUNTDOWN, RACING, PAUSED, COMPLETED }
 
@@ -14,6 +22,7 @@ signal checkpoint_passed(cp_index: int, total_checkpoints: int, lap: int)
 signal wrong_checkpoint_crossed(crossed_index: int, expected_index: int)
 signal lap_changed(current_lap: int, total_laps: int)
 signal off_route_changed(is_off_route: bool)
+signal wrong_way_changed(is_wrong_way: bool)
 signal racer_finished(racer_id: String, racer_name: String, rank: int, finish_time: float)
 signal race_completed(results: Dictionary)
 signal race_restarted
@@ -28,6 +37,7 @@ var race_time: float = 0.0
 var lap_start_time: float = 0.0
 var lap_times: Array[float] = []
 var is_off_route: bool = false
+var is_wrong_way: bool = false
 
 var _vehicle: StreetVehicle = null
 var _player: StreetPlayer = null
@@ -42,6 +52,13 @@ var _finish_order_counter: int = 0
 var _start_cooldown_until_ms: int = 0
 var _wrong_cp_cooldown_until_ms: int = 0
 var _pre_pause_state: RaceState = RaceState.IDLE
+var _route_points: PackedVector2Array = PackedVector2Array()
+var _route_cum_dist: PackedFloat32Array = PackedFloat32Array()
+var _route_total_len: float = 0.0
+var _gate_wp_indices: PackedInt32Array = PackedInt32Array()
+var _wrong_way_timer: float = 0.0
+var _wrong_way_recover_timer: float = 0.0
+var _wrong_way_grace_timer: float = 0.0
 
 
 func setup(
@@ -58,6 +75,7 @@ func setup(
 	if _vehicle:
 		_racers.append(_make_racer_entry("player", "You", true, _vehicle, null, 0))
 	_rebuild_gates()
+	_rebuild_route_cache()
 	_set_state(RaceState.IDLE)
 	_refresh_gate_visuals()
 
@@ -178,7 +196,7 @@ func _process(delta: float) -> void:
 				_begin_racing()
 		RaceState.RACING:
 			race_time += delta
-			_update_off_route_check()
+			_update_off_route_check(delta)
 
 
 func start_race() -> bool:
@@ -237,6 +255,9 @@ func abort_to_free_roam() -> void:
 
 func notify_pause_changed(is_paused: bool) -> void:
 	if is_paused:
+		_wrong_way_timer = 0.0
+		_wrong_way_recover_timer = 0.0
+		_set_wrong_way(false)
 		if state == RaceState.COUNTDOWN or state == RaceState.RACING:
 			_pre_pause_state = state
 			_set_state(RaceState.PAUSED)
@@ -248,6 +269,10 @@ func notify_pause_changed(is_paused: bool) -> void:
 func _begin_racing() -> void:
 	race_time = 0.0
 	lap_start_time = 0.0
+	_wrong_way_timer = 0.0
+	_wrong_way_recover_timer = 0.0
+	_wrong_way_grace_timer = WRONG_WAY_GRACE_SEC
+	_set_wrong_way(false)
 	for r in _racers:
 		r["lap_start_time"] = 0.0
 		var veh := r["vehicle"] as StreetVehicle
@@ -271,6 +296,10 @@ func _reset_run_counters() -> void:
 	_finish_triggered = false
 	_finish_order_counter = 0
 	_set_off_route(false)
+	_wrong_way_timer = 0.0
+	_wrong_way_recover_timer = 0.0
+	_wrong_way_grace_timer = 0.0
+	_set_wrong_way(false)
 	for r in _racers:
 		r["current_lap"] = 1
 		r["next_checkpoint_idx"] = 0
@@ -369,6 +398,9 @@ func _handle_finish_gate_crossed(racer: Dictionary) -> void:
 			next_checkpoint_idx = 0
 			lap_start_time = race_time
 			lap_times = (racer["lap_times"] as Array[float]).duplicate()
+			_wrong_way_grace_timer = WRONG_WAY_GRACE_SEC
+			_wrong_way_timer = 0.0
+			_set_wrong_way(false)
 			_refresh_gate_visuals()
 			lap_changed.emit(current_lap, race_definition.total_laps)
 			race_notice_requested.emit("LAP %d / %d" % [current_lap, race_definition.total_laps])
@@ -403,6 +435,9 @@ func _handle_checkpoint_crossed(racer: Dictionary, cp_idx: int) -> void:
 		if is_player:
 			next_checkpoint_idx = expected + 1
 			_set_off_route(false)
+			_wrong_way_grace_timer = WRONG_WAY_GRACE_SEC
+			_wrong_way_timer = 0.0
+			_set_wrong_way(false)
 			_refresh_gate_visuals()
 			checkpoint_passed.emit(next_checkpoint_idx, _checkpoints.size(), current_lap)
 	elif is_player:
@@ -425,6 +460,10 @@ func _complete_race() -> void:
 		if veh:
 			veh.race_controls_locked = false if bool(r["is_player"]) else true
 	_set_off_route(false)
+	_wrong_way_timer = 0.0
+	_wrong_way_recover_timer = 0.0
+	_wrong_way_grace_timer = 0.0
+	_set_wrong_way(false)
 	_sync_streamer_anchors(false)
 	_set_state(RaceState.COMPLETED)
 	_refresh_gate_visuals()
@@ -506,23 +545,120 @@ func get_target_position_for_cp(cp_idx: int) -> Vector3:
 	return race_definition.start_gate_pos
 
 
-func _update_off_route_check() -> void:
-	if not _vehicle or not race_definition:
+func _rebuild_route_cache() -> void:
+	_route_points = PackedVector2Array()
+	_route_cum_dist = PackedFloat32Array()
+	_route_total_len = 0.0
+	_gate_wp_indices = PackedInt32Array()
+	if not race_definition:
 		return
-	var target_pos := get_active_target_position()
-	var prev_pos := _get_previous_waypoint_position()
-	var v_xz := Vector2(_vehicle.global_position.x, _vehicle.global_position.z)
-	var a_xz := Vector2(prev_pos.x, prev_pos.z)
-	var b_xz := Vector2(target_pos.x, target_pos.z)
-	var closest := Geometry2D.get_closest_point_to_segment(v_xz, a_xz, b_xz)
-	var dist := v_xz.distance_to(closest)
+	_route_points = WorldMapDatabaseScript.extract_route_points(race_definition)
+	if _route_points.size() < 2:
+		return
+	_route_cum_dist = WorldMapDatabaseScript.build_cumulative_distances(_route_points)
+	if _route_cum_dist.size() == _route_points.size() + 1:
+		_route_total_len = _route_cum_dist[_route_cum_dist.size() - 1]
+	for cp: Dictionary in race_definition.checkpoints:
+		var cp_p: Vector3 = cp.get("pos", Vector3.ZERO) as Vector3
+		_gate_wp_indices.append(WorldMapDatabaseScript.find_nearest_waypoint_index(_route_points, Vector2(cp_p.x, cp_p.z)))
+	_gate_wp_indices.append(WorldMapDatabaseScript.find_nearest_waypoint_index(_route_points, Vector2(race_definition.start_gate_pos.x, race_definition.start_gate_pos.z)))
+
+
+func _sample_player_route_projection() -> Dictionary:
+	if not _vehicle or _route_points.size() < 2:
+		return {"valid": false, "point": Vector2.ZERO, "tangent": Vector2(0.0, 1.0), "distance": 0.0, "seg_idx": -1, "arc_s": 0.0}
+	var n: int = _route_points.size()
+	var g_count: int = _gate_wp_indices.size()
+	if g_count >= 2:
+		var target_gate: int = clampi(next_checkpoint_idx, 0, g_count - 1)
+		var prev_gate: int = (target_gate - 1 + g_count) % g_count
+		var w_start: int = (int(_gate_wp_indices[prev_gate]) - 2 + n) % n
+		var w_end: int = (int(_gate_wp_indices[target_gate]) + 1) % n
+		return WorldMapDatabaseScript.sample_projection_on_points(_route_points, _route_cum_dist, _route_total_len, _vehicle.global_position, w_start, w_end)
+	return WorldMapDatabaseScript.sample_projection_on_points(_route_points, _route_cum_dist, _route_total_len, _vehicle.global_position)
+
+
+func _update_off_route_check(delta: float = 0.016) -> void:
+	if state != RaceState.RACING or not _vehicle or not is_instance_valid(_vehicle) or not race_definition or not _vehicle.is_occupied:
+		_wrong_way_timer = 0.0
+		_wrong_way_recover_timer = 0.0
+		_set_off_route(false)
+		_set_wrong_way(false)
+		return
+
+	var dist: float = 0.0
+	var proj := _sample_player_route_projection()
+	if bool(proj.get("valid", false)):
+		dist = float(proj["distance"])
+	else:
+		var target_pos := get_active_target_position()
+		var prev_pos := _get_previous_waypoint_position()
+		var v_xz := Vector2(_vehicle.global_position.x, _vehicle.global_position.z)
+		var a_xz := Vector2(prev_pos.x, prev_pos.z)
+		var b_xz := Vector2(target_pos.x, target_pos.z)
+		var closest := Geometry2D.get_closest_point_to_segment(v_xz, a_xz, b_xz)
+		dist = v_xz.distance_to(closest)
 	_set_off_route(dist > race_definition.off_route_warning_distance)
+
+	if _wrong_way_grace_timer > 0.0:
+		_wrong_way_grace_timer = maxf(0.0, _wrong_way_grace_timer - delta)
+		_wrong_way_timer = 0.0
+		_wrong_way_recover_timer = 0.0
+		_set_wrong_way(false)
+		return
+
+	if not bool(proj.get("valid", false)):
+		_wrong_way_timer = 0.0
+		_wrong_way_recover_timer = 0.0
+		_set_wrong_way(false)
+		return
+
+	var track_fwd: Vector2 = proj["tangent"] as Vector2
+	var car_fwd_v3: Vector3 = -_vehicle.global_transform.basis.z
+	var car_fwd := Vector2(car_fwd_v3.x, car_fwd_v3.z)
+	if car_fwd.length_squared() < 0.0001:
+		return
+	car_fwd = car_fwd.normalized()
+
+	var heading_dot: float = car_fwd.dot(track_fwd)
+	var fwd_speed: float = _vehicle.get_forward_speed()
+	var vel_xz := Vector2(_vehicle.velocity.x, _vehicle.velocity.z)
+	var progress_vel: float = vel_xz.dot(track_fwd)
+
+	var sustained_wrong_drive: bool = (
+		heading_dot < WRONG_WAY_HEADING_DOT
+		and fwd_speed > WRONG_WAY_MIN_FORWARD_SPEED
+		and progress_vel < WRONG_WAY_MIN_BACK_PROGRESS
+	)
+
+	if sustained_wrong_drive:
+		_wrong_way_recover_timer = 0.0
+		_wrong_way_timer += delta
+		if _wrong_way_timer >= WRONG_WAY_SUSTAIN_SEC:
+			_set_wrong_way(true)
+	else:
+		_wrong_way_timer = maxf(0.0, _wrong_way_timer - delta * 2.5)
+		if is_wrong_way:
+			if heading_dot > 0.0 or progress_vel >= 0.5:
+				_set_wrong_way(false)
+				_wrong_way_recover_timer = 0.0
+			elif absf(fwd_speed) < 1.5 or fwd_speed < -0.5:
+				_wrong_way_recover_timer += delta
+				if _wrong_way_recover_timer >= WRONG_WAY_RECOVERY_SEC:
+					_set_wrong_way(false)
+					_wrong_way_recover_timer = 0.0
 
 
 func _set_off_route(flag: bool) -> void:
 	if is_off_route != flag:
 		is_off_route = flag
 		off_route_changed.emit(flag)
+
+
+func _set_wrong_way(flag: bool) -> void:
+	if is_wrong_way != flag:
+		is_wrong_way = flag
+		wrong_way_changed.emit(flag)
 
 
 func _get_previous_waypoint_position() -> Vector3:
@@ -534,7 +670,7 @@ func _get_previous_waypoint_position() -> Vector3:
 func get_active_target_position() -> Vector3:
 	if not race_definition:
 		return Vector3.ZERO
-	if state == RaceState.RACING and next_checkpoint_idx < _checkpoints.size():
+	if is_race_active() and next_checkpoint_idx < _checkpoints.size():
 		return _checkpoints[next_checkpoint_idx].global_position
 	return race_definition.start_gate_pos
 
@@ -544,9 +680,27 @@ func get_active_target_label() -> String:
 		return "START / FINISH"
 	if state == RaceState.IDLE:
 		return "START GRID"
-	if state == RaceState.RACING and next_checkpoint_idx < _checkpoints.size():
+	if is_race_active() and next_checkpoint_idx < _checkpoints.size():
 		return "CP %d (%s)" % [next_checkpoint_idx + 1, _checkpoints[next_checkpoint_idx].gate_label]
 	return "FINISH LINE"
+
+
+func get_compact_target_label() -> String:
+	if not race_definition or state == RaceState.IDLE:
+		return "START GRID"
+	if is_race_active() and next_checkpoint_idx < _checkpoints.size():
+		return "CP %d" % (next_checkpoint_idx + 1)
+	return "FINISH LINE"
+
+
+func is_finish_leg_active() -> bool:
+	return is_race_active() and next_checkpoint_idx >= _checkpoints.size()
+
+
+func get_active_gate_index() -> int:
+	if next_checkpoint_idx < _checkpoints.size():
+		return next_checkpoint_idx
+	return _checkpoints.size()
 
 
 func is_race_active() -> bool:
@@ -554,17 +708,40 @@ func is_race_active() -> bool:
 
 
 func _refresh_gate_visuals() -> void:
+	var total_cps := _checkpoints.size()
+	var active_race := is_race_active()
+	var show_secondary_finish := (
+		active_race
+		and total_cps > 0
+		and next_checkpoint_idx == total_cps - 1
+	)
+	var show_finish_primary := (
+		(state == RaceState.RACING or state == RaceState.PAUSED)
+		and next_checkpoint_idx >= total_cps
+	)
+
 	if _start_gate:
 		if state == RaceState.IDLE:
 			_start_gate.set_visual_state(RaceCheckpoint.VisualState.START_READY)
-		elif state == RaceState.RACING and next_checkpoint_idx >= _checkpoints.size():
+		elif show_finish_primary:
 			_start_gate.set_visual_state(RaceCheckpoint.VisualState.FINISH_READY)
+		elif show_secondary_finish:
+			_start_gate.set_visual_state(RaceCheckpoint.VisualState.UPCOMING_SECONDARY)
 		else:
 			_start_gate.set_visual_state(RaceCheckpoint.VisualState.INACTIVE)
 
-	for i in range(_checkpoints.size()):
-		if state == RaceState.RACING and i == next_checkpoint_idx:
+	var secondary_cp_idx := -1
+	if active_race and total_cps > 1:
+		if next_checkpoint_idx < total_cps - 1:
+			secondary_cp_idx = next_checkpoint_idx + 1
+		elif next_checkpoint_idx >= total_cps and race_definition and current_lap < race_definition.total_laps:
+			secondary_cp_idx = 0
+
+	for i in range(total_cps):
+		if active_race and i == next_checkpoint_idx:
 			_checkpoints[i].set_visual_state(RaceCheckpoint.VisualState.NEXT_TARGET)
+		elif active_race and i == secondary_cp_idx:
+			_checkpoints[i].set_visual_state(RaceCheckpoint.VisualState.UPCOMING_SECONDARY)
 		else:
 			_checkpoints[i].set_visual_state(RaceCheckpoint.VisualState.INACTIVE)
 

@@ -17,6 +17,7 @@ const GARAGE_REOPEN_COOLDOWN_MS := 400
 const RaceDefinition := preload("res://game/race/race_definition.gd")
 const RaceManager := preload("res://game/race/race_manager.gd")
 const RaceAIController := preload("res://game/race/race_ai_controller.gd")
+const RaceRouteGuidanceVisuals := preload("res://game/race/race_route_guidance_visuals.gd")
 const RaceHUD := preload("res://game/ui/race_hud.gd")
 const WorldMapDatabase := preload("res://game/world/map/world_map_database.gd")
 const MinimapHUD := preload("res://game/ui/minimap_hud.gd")
@@ -43,6 +44,7 @@ var _active_beacon_idx: int = 1 # Start compass guiding toward Downtown Race Gri
 var _last_zone_name: String = ""
 var _rival_vehicle: StreetVehicle = null
 var _rival_ai: RaceAIController = null
+var _route_guidance_visuals: RaceRouteGuidanceVisuals = null
 var _map_db: WorldMapDatabase = null
 var _wp_active: bool = false
 var _wp_name: String = ""
@@ -452,11 +454,13 @@ func _process(_delta: float) -> void:
 	var cam_yaw := active_cam.global_rotation.y if active_cam else 0.0
 	var is_racing := (race_manager != null and race_manager.is_race_active())
 	var active_cp := -1
+	var finish_leg := false
 	if is_racing:
 		if race_manager.next_checkpoint_idx < race_manager.race_definition.checkpoints.size():
 			active_cp = race_manager.next_checkpoint_idx
+		finish_leg = race_manager.is_finish_leg_active()
 		city_hud.update_beacon_compass(
-			race_manager.get_active_target_label(),
+			race_manager.get_compact_target_label(),
 			race_manager.get_active_target_position(),
 			pos,
 			cam_yaw
@@ -473,20 +477,33 @@ func _process(_delta: float) -> void:
 				race_manager.get_player_rank(),
 				race_manager.get_total_racers()
 			)
+			if _map_db and (race_manager.state == RaceManager.RaceState.COUNTDOWN or race_manager.state == RaceManager.RaceState.RACING):
+				var t_gate: int = race_manager.get_active_gate_index()
+				var turn_info := _map_db.get_upcoming_turn_guidance(pos, t_gate)
+				race_hud.update_turn_guidance(turn_info)
+			else:
+				race_hud.hide_turn_guidance()
+			race_hud.set_wrong_way(race_manager.is_wrong_way and race_manager.state == RaceManager.RaceState.RACING)
 	elif _wp_active:
 		city_hud.update_beacon_compass("GPS // " + _wp_name.to_upper(), _wp_pos, pos, cam_yaw, _wp_route_dist)
+		if race_hud:
+			race_hud.hide_turn_guidance()
+			race_hud.set_wrong_way(false)
 	else:
 		var target_id := StreetCityLayout.BEACON_ORDER[_active_beacon_idx]
 		var target_info: Dictionary = StreetCityLayout.DISTRICTS[target_id]
 		city_hud.update_beacon_compass(String(target_info["beacon_label"]), target_info["beacon_pos"] as Vector3, pos, cam_yaw)
+		if race_hud:
+			race_hud.hide_turn_guidance()
+			race_hud.set_wrong_way(false)
 
 	var has_rival := (_rival_vehicle != null and is_instance_valid(_rival_vehicle))
 	var rival_pos := _rival_vehicle.global_position if has_rival else Vector3.ZERO
 	var rival_yaw := _rival_vehicle.rotation.y if has_rival else 0.0
 	if minimap_hud:
-		minimap_hud.update_state(pos, heading_yaw, has_rival, rival_pos, rival_yaw, is_racing, active_cp)
+		minimap_hud.update_state(pos, heading_yaw, has_rival, rival_pos, rival_yaw, is_racing, active_cp, finish_leg)
 	if world_map:
-		world_map.update_actors(pos, heading_yaw, has_rival, rival_pos, rival_yaw, is_racing, active_cp)
+		world_map.update_actors(pos, heading_yaw, has_rival, rival_pos, rival_yaw, is_racing, active_cp, finish_leg)
 
 
 func _setup_navigation_map() -> void:
@@ -580,6 +597,7 @@ func _setup_race_system() -> void:
 	var def := RaceDefinition.create_downtown_circuit()
 	race_manager.setup(def, vehicle as StreetVehicle, player as StreetPlayer, streamer)
 	_spawn_ai_rival(def)
+	_setup_route_guidance_visuals(def)
 	race_manager.countdown_tick.connect(func(_sec: int, text_str: String):
 		if race_hud:
 			race_hud.show_countdown(text_str, 1.0 if text_str == "GO!" else 0.92)
@@ -606,10 +624,16 @@ func _setup_race_system() -> void:
 			pause_menu.set_race_active(false)
 	)
 	race_manager.race_state_changed.connect(func(new_state: int):
+		var racing_now: bool = (new_state == RaceManager.RaceState.COUNTDOWN or new_state == RaceManager.RaceState.RACING or new_state == RaceManager.RaceState.PAUSED)
 		if pause_menu and pause_menu.has_method("set_race_active"):
-			pause_menu.set_race_active(new_state == RaceManager.RaceState.COUNTDOWN or new_state == RaceManager.RaceState.RACING or new_state == RaceManager.RaceState.PAUSED)
+			pause_menu.set_race_active(racing_now)
+		if _route_guidance_visuals and is_instance_valid(_route_guidance_visuals):
+			_route_guidance_visuals.set_race_visible(racing_now)
 		if race_hud and new_state == RaceManager.RaceState.IDLE:
 			race_hud.set_idle_preview(def.race_name)
+		elif race_hud and not racing_now:
+			race_hud.hide_turn_guidance()
+			race_hud.set_wrong_way(false)
 	)
 	if race_hud:
 		race_hud.set_idle_preview(def.race_name)
@@ -618,6 +642,16 @@ func _setup_race_system() -> void:
 			if race_manager:
 				race_manager.abort_to_free_roam()
 		)
+
+
+func _setup_route_guidance_visuals(def: RaceDefinition) -> void:
+	if _route_guidance_visuals and is_instance_valid(_route_guidance_visuals):
+		_route_guidance_visuals.queue_free()
+	_route_guidance_visuals = RaceRouteGuidanceVisuals.new()
+	_route_guidance_visuals.name = "RaceRouteGuidanceVisuals"
+	add_child(_route_guidance_visuals)
+	_route_guidance_visuals.configure(def)
+	_route_guidance_visuals.set_race_visible(race_manager != null and race_manager.is_race_active())
 
 
 func _spawn_ai_rival(def: RaceDefinition) -> void:

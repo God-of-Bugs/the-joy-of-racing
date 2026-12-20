@@ -14,6 +14,15 @@ const WORLD_MAX := Vector2(72.4, 138.1)
 const ROAD_HALF_BOUNDS := Vector2(69.0, 134.0)
 const SURYA_MOTORS_WORLD_POS := Vector3(14.0, 0.14, -85.0)
 
+const CORNER_MIN_VERTEX_DEG := 12.0
+const CORNER_CLUSTER_MAX_GAP_M := 22.0
+const CORNER_MIN_TOTAL_DEG := 22.0
+const CORNER_SHARP_MIN_DEG := 65.0
+const CORNER_BRAKING_DIST_M := 35.0
+const CORNER_STRAIGHT_DIST_M := 135.0
+const CORNER_THEN_GAP_M := 75.0
+const EXPECTED_WINDOW_ACCEPT_DIST_M := 28.0
+
 var road_segments: Array[Dictionary] = []
 var median_segments: Array[Dictionary] = []
 var block_footprints: Array[Rect2] = []
@@ -21,6 +30,14 @@ var district_zones: Array[Dictionary] = []
 var pois: Array[Dictionary] = []
 var race_checkpoints: Array[Dictionary] = []
 var race_start_pos: Vector3 = Vector3(-4.5, 0.0, 24.0)
+var race_definition: RaceDefinition = null
+var race_route_points: PackedVector2Array = PackedVector2Array()
+var race_route_closed: PackedVector2Array = PackedVector2Array()
+var race_cumulative_dist: PackedFloat32Array = PackedFloat32Array()
+var race_total_length: float = 0.0
+var race_checkpoint_wp_indices: PackedInt32Array = PackedInt32Array()
+var race_checkpoint_s: PackedFloat32Array = PackedFloat32Array()
+var race_corners: Array[Dictionary] = []
 
 var _astar: AStar2D = AStar2D.new()
 var _node_positions: Dictionary = {} # int id -> Vector2 (x, z)
@@ -88,23 +105,8 @@ func build_downtown_map(race_def: RaceDefinition) -> void:
 	# Build dual-carriageway road graph enforcing Vikas Marg median openings
 	_build_road_graph()
 
-	# Race locations & checkpoints from RaceDefinition
-	if race_def:
-		race_start_pos = race_def.start_gate_pos
-		pois.append({
-			"id": "race_start",
-			"name": race_def.race_name,
-			"category": "race",
-			"pos": race_def.start_gate_pos,
-			"color": Color(0.32, 0.96, 0.56, 1.0),
-		})
-		for idx in range(race_def.checkpoints.size()):
-			var cp: Dictionary = race_def.checkpoints[idx]
-			race_checkpoints.append({
-				"index": idx,
-				"label": String(cp.get("label", "CP %d" % (idx + 1))),
-				"pos": cp.get("pos", Vector3.ZERO),
-			})
+	# Race locations, authoritative route polyline, and clustered corners
+	set_race_route(race_def)
 
 	# Surya Motors Showroom Landmark (in chunk (0, -1) facing Vikas Marg East)
 	pois.append({
@@ -333,3 +335,443 @@ func get_graph_edge_segments() -> Array[Array]:
 	for e in _edges:
 		out.append([_node_positions[e.x], _node_positions[e.y]])
 	return out
+
+
+func set_race_route(race_def: RaceDefinition) -> void:
+	race_definition = race_def
+	race_checkpoints.clear()
+	race_route_points = PackedVector2Array()
+	race_route_closed = PackedVector2Array()
+	race_cumulative_dist = PackedFloat32Array()
+	race_total_length = 0.0
+	race_checkpoint_wp_indices = PackedInt32Array()
+	race_checkpoint_s = PackedFloat32Array()
+	race_corners.clear()
+
+	for i in range(pois.size() - 1, -1, -1):
+		if String(pois[i].get("category", "")) == "race":
+			pois.remove_at(i)
+
+	if not race_def:
+		return
+
+	race_start_pos = race_def.start_gate_pos
+	pois.insert(0, {
+		"id": "race_start",
+		"name": race_def.race_name,
+		"category": "race",
+		"pos": race_def.start_gate_pos,
+		"color": Color(0.32, 0.96, 0.56, 1.0),
+	})
+	for idx in range(race_def.checkpoints.size()):
+		var cp: Dictionary = race_def.checkpoints[idx]
+		race_checkpoints.append({
+			"index": idx,
+			"label": String(cp.get("label", "CP %d" % (idx + 1))),
+			"pos": cp.get("pos", Vector3.ZERO),
+		})
+
+	race_route_points = extract_route_points(race_def)
+	if race_route_points.size() < 2:
+		return
+
+	race_route_closed = race_route_points.duplicate()
+	race_route_closed.append(race_route_points[0])
+	race_cumulative_dist = build_cumulative_distances(race_route_points)
+	if race_cumulative_dist.size() == race_route_points.size() + 1:
+		race_total_length = race_cumulative_dist[race_cumulative_dist.size() - 1]
+
+	# Map each checkpoint (0..C-1) plus Start/Finish gate (index C) onto nearest route vertex
+	for idx in range(race_def.checkpoints.size()):
+		var cp_p: Vector3 = race_def.checkpoints[idx].get("pos", Vector3.ZERO) as Vector3
+		var cp_wp: int = find_nearest_waypoint_index(race_route_points, Vector2(cp_p.x, cp_p.z))
+		race_checkpoint_wp_indices.append(cp_wp)
+		race_checkpoint_s.append(race_cumulative_dist[cp_wp] if cp_wp >= 0 and cp_wp < race_cumulative_dist.size() else 0.0)
+	var finish_wp: int = find_nearest_waypoint_index(race_route_points, Vector2(race_def.start_gate_pos.x, race_def.start_gate_pos.z))
+	race_checkpoint_wp_indices.append(finish_wp)
+	race_checkpoint_s.append(race_cumulative_dist[finish_wp] if finish_wp >= 0 and finish_wp < race_cumulative_dist.size() else 0.0)
+
+	race_corners = extract_clustered_corners(race_route_points, race_cumulative_dist, race_total_length)
+
+
+static func extract_route_points(race_def: RaceDefinition) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	if not race_def:
+		return pts
+	if not race_def.ai_waypoints.is_empty():
+		for wp: Dictionary in race_def.ai_waypoints:
+			var v: Vector3 = wp.get("pos", Vector3.ZERO) as Vector3
+			var p2 := Vector2(v.x, v.z)
+			if pts.is_empty() or p2.distance_squared_to(pts[pts.size() - 1]) > 0.01:
+				pts.append(p2)
+		if pts.size() >= 2 and pts[pts.size() - 1].distance_squared_to(pts[0]) <= 0.01:
+			pts.remove_at(pts.size() - 1)
+		return pts
+
+	# Fallback when a custom RaceDefinition omits ai_waypoints: start gate + ordered checkpoints
+	var start_p2 := Vector2(race_def.start_gate_pos.x, race_def.start_gate_pos.z)
+	pts.append(start_p2)
+	for cp: Dictionary in race_def.checkpoints:
+		var v: Vector3 = cp.get("pos", Vector3.ZERO) as Vector3
+		var p2 := Vector2(v.x, v.z)
+		if p2.distance_squared_to(pts[pts.size() - 1]) > 0.01:
+			pts.append(p2)
+	if pts.size() >= 2 and pts[pts.size() - 1].distance_squared_to(pts[0]) <= 0.01:
+		pts.remove_at(pts.size() - 1)
+	return pts
+
+
+static func build_cumulative_distances(pts: PackedVector2Array) -> PackedFloat32Array:
+	var cum := PackedFloat32Array()
+	var n := pts.size()
+	if n < 2:
+		return cum
+	cum.resize(n + 1)
+	cum[0] = 0.0
+	var acc := 0.0
+	for i in range(n):
+		var nxt := pts[(i + 1) % n]
+		acc += pts[i].distance_to(nxt)
+		cum[i + 1] = acc
+	return cum
+
+
+static func find_nearest_waypoint_index(pts: PackedVector2Array, p2: Vector2) -> int:
+	if pts.is_empty():
+		return -1
+	var best_idx := 0
+	var best_d2 := INF
+	for i in range(pts.size()):
+		var d2 := p2.distance_squared_to(pts[i])
+		if d2 < best_d2:
+			best_d2 = d2
+			best_idx = i
+	return best_idx
+
+
+static func extract_clustered_corners(
+	pts: PackedVector2Array,
+	cum_dist: PackedFloat32Array,
+	total_len: float
+) -> Array[Dictionary]:
+	var corners: Array[Dictionary] = []
+	var n := pts.size()
+	if n < 3 or cum_dist.size() != n + 1 or total_len <= 1.0:
+		return corners
+
+	var vertex_angles: Array[float] = []
+	vertex_angles.resize(n)
+	for i in range(n):
+		var prev_pt := pts[(i - 1 + n) % n]
+		var cur_pt := pts[i]
+		var next_pt := pts[(i + 1) % n]
+		var v1 := (cur_pt - prev_pt)
+		var v2 := (next_pt - cur_pt)
+		if v1.length_squared() < 0.001 or v2.length_squared() < 0.001:
+			vertex_angles[i] = 0.0
+			continue
+		v1 = v1.normalized()
+		v2 = v2.normalized()
+		# In Godot XZ (+X right, +Z south): cross > 0 is RIGHT, cross < 0 is LEFT.
+		var cross := v1.x * v2.y - v1.y * v2.x
+		var dot := clampf(v1.dot(v2), -1.0, 1.0)
+		vertex_angles[i] = rad_to_deg(atan2(cross, dot))
+
+	var raw_clusters: Array[Dictionary] = []
+	var cur_cluster: Dictionary = {}
+	for i in range(n):
+		var ang: float = vertex_angles[i]
+		if absf(ang) < CORNER_MIN_VERTEX_DEG:
+			if not cur_cluster.is_empty():
+				var exit_wp: int = int(cur_cluster["exit_wp"])
+				var gap_since_exit: float = float(cum_dist[i]) - float(cum_dist[exit_wp])
+				if gap_since_exit > CORNER_CLUSTER_MAX_GAP_M:
+					raw_clusters.append(cur_cluster)
+					cur_cluster = {}
+			continue
+
+		var t_sign: int = 1 if ang > 0.0 else -1
+		if not cur_cluster.is_empty():
+			var exit_wp: int = int(cur_cluster["exit_wp"])
+			var gap: float = float(cum_dist[i]) - float(cum_dist[exit_wp])
+			if int(cur_cluster["turn_sign"]) == t_sign and gap <= CORNER_CLUSTER_MAX_GAP_M:
+				cur_cluster["exit_wp"] = i
+				cur_cluster["angle_deg"] = float(cur_cluster["angle_deg"]) + absf(ang)
+				(cur_cluster["wps"] as Array[int]).append(i)
+				continue
+			raw_clusters.append(cur_cluster)
+
+		var wp_list: Array[int] = [i]
+		cur_cluster = {
+			"turn_sign": t_sign,
+			"entry_wp": i,
+			"exit_wp": i,
+			"angle_deg": absf(ang),
+			"wps": wp_list,
+		}
+	if not cur_cluster.is_empty():
+		raw_clusters.append(cur_cluster)
+
+	# Wrap-around merge if start and end vertices share the same turn direction
+	if raw_clusters.size() >= 2:
+		var first_c: Dictionary = raw_clusters[0]
+		var last_c: Dictionary = raw_clusters[raw_clusters.size() - 1]
+		if int(first_c["turn_sign"]) == int(last_c["turn_sign"]):
+			var wrap_gap: float = (total_len - float(cum_dist[int(last_c["exit_wp"])])) + float(cum_dist[int(first_c["entry_wp"])])
+			if wrap_gap <= CORNER_CLUSTER_MAX_GAP_M:
+				last_c["exit_wp"] = int(first_c["exit_wp"])
+				last_c["angle_deg"] = float(last_c["angle_deg"]) + float(first_c["angle_deg"])
+				var merged_wps: Array[int] = (last_c["wps"] as Array[int]).duplicate()
+				merged_wps.append_array(first_c["wps"] as Array[int])
+				last_c["wps"] = merged_wps
+				raw_clusters.remove_at(0)
+
+	for c: Dictionary in raw_clusters:
+		var total_deg: float = float(c["angle_deg"])
+		if total_deg < CORNER_MIN_TOTAL_DEG:
+			continue
+		var entry_wp: int = int(c["entry_wp"])
+		var exit_wp: int = int(c["exit_wp"])
+		var entry_s: float = float(cum_dist[entry_wp])
+		var exit_s: float = float(cum_dist[exit_wp])
+		var span_m: float = wrapf(exit_s - entry_s, 0.0, total_len)
+		var wp_list: Array[int] = c["wps"] as Array[int]
+		var apex_wp: int = wp_list[wp_list.size() / 2]
+		var dir_str: String = "RIGHT" if int(c["turn_sign"]) > 0 else "LEFT"
+		var severity: String = "SHARP" if total_deg >= CORNER_SHARP_MIN_DEG else ("TURN" if total_deg >= 40.0 else "SLIGHT")
+		var label_str: String = ("SHARP %s" % dir_str) if severity == "SHARP" else (("%s TURN" % dir_str) if severity == "TURN" else ("SLIGHT %s" % dir_str))
+		corners.append({
+			"dir": dir_str,
+			"turn_sign": int(c["turn_sign"]),
+			"entry_wp": entry_wp,
+			"exit_wp": exit_wp,
+			"entry_s": entry_s,
+			"exit_s": exit_s,
+			"span_m": span_m,
+			"entry_pos": pts[entry_wp],
+			"exit_pos": pts[exit_wp],
+			"apex_pos": pts[apex_wp],
+			"angle_deg": total_deg,
+			"severity": severity,
+			"label": label_str,
+		})
+	return corners
+
+
+static func sample_projection_on_points(
+	pts: PackedVector2Array,
+	cum_dist: PackedFloat32Array,
+	total_len: float,
+	world_pos: Vector3,
+	window_start_wp: int = -1,
+	window_end_wp: int = -1
+) -> Dictionary:
+	var n := pts.size()
+	if n < 2 or cum_dist.size() != n + 1 or total_len <= 0.1:
+		return {"valid": false, "point": Vector2.ZERO, "tangent": Vector2(0.0, 1.0), "distance": 0.0, "seg_idx": -1, "arc_s": 0.0}
+
+	var p2 := Vector2(world_pos.x, world_pos.z)
+	if window_start_wp >= 0 and window_end_wp >= 0:
+		var win_res := _find_best_segment_in_window(pts, cum_dist, total_len, p2, window_start_wp, window_end_wp)
+		if bool(win_res["valid"]) and float(win_res["distance"]) <= EXPECTED_WINDOW_ACCEPT_DIST_M:
+			return win_res
+
+	return _find_best_segment_in_window(pts, cum_dist, total_len, p2, 0, n - 1)
+
+
+static func _find_best_segment_in_window(
+	pts: PackedVector2Array,
+	cum_dist: PackedFloat32Array,
+	total_len: float,
+	p2: Vector2,
+	start_wp: int,
+	end_wp: int
+) -> Dictionary:
+	var n := pts.size()
+	var s_wp := ((start_wp % n) + n) % n
+	var e_wp := ((end_wp % n) + n) % n
+	var best_seg := -1
+	var best_d2 := INF
+	var best_pt := p2
+	var best_t := 0.0
+
+	var seg := s_wp
+	var guard := 0
+	while guard < n:
+		guard += 1
+		var pa := pts[seg]
+		var pb := pts[(seg + 1) % n]
+		var seg_vec := pb - pa
+		var len2 := seg_vec.length_squared()
+		var t := clampf((p2 - pa).dot(seg_vec) / maxf(len2, 0.0001), 0.0, 1.0)
+		var proj := pa + seg_vec * t
+		var d2 := p2.distance_squared_to(proj)
+		if d2 < best_d2:
+			best_d2 = d2
+			best_seg = seg
+			best_pt = proj
+			best_t = t
+		if seg == e_wp:
+			break
+		seg = (seg + 1) % n
+
+	if best_seg < 0:
+		return {"valid": false, "point": Vector2.ZERO, "tangent": Vector2(0.0, 1.0), "distance": 0.0, "seg_idx": -1, "arc_s": 0.0}
+
+	var a := pts[best_seg]
+	var b := pts[(best_seg + 1) % n]
+	var seg_len := a.distance_to(b)
+	var tangent := (b - a).normalized() if seg_len > 0.001 else Vector2(0.0, 1.0)
+	var arc_s := fmod(float(cum_dist[best_seg]) + best_t * seg_len, total_len)
+	return {
+		"valid": true,
+		"point": best_pt,
+		"tangent": tangent,
+		"distance": sqrt(best_d2),
+		"seg_idx": best_seg,
+		"arc_s": arc_s,
+	}
+
+
+func get_expected_wp_window(target_gate_idx: int) -> Vector2i:
+	var n := race_route_points.size()
+	var g_count := race_checkpoint_wp_indices.size()
+	if n < 2 or g_count < 2:
+		return Vector2i(-1, -1)
+	var clamped_target := clampi(target_gate_idx, 0, g_count - 1)
+	var prev_gate := (clamped_target - 1 + g_count) % g_count
+	var prev_wp := int(race_checkpoint_wp_indices[prev_gate])
+	var target_wp := int(race_checkpoint_wp_indices[clamped_target])
+	var w_start := (prev_wp - 2 + n) % n
+	var w_end := (target_wp + 1) % n
+	return Vector2i(w_start, w_end)
+
+
+func sample_track_projection(world_pos: Vector3, target_gate_idx: int = -1) -> Dictionary:
+	if target_gate_idx >= 0 and race_checkpoint_wp_indices.size() >= 2:
+		var win := get_expected_wp_window(target_gate_idx)
+		return sample_projection_on_points(race_route_points, race_cumulative_dist, race_total_length, world_pos, win.x, win.y)
+	return sample_projection_on_points(race_route_points, race_cumulative_dist, race_total_length, world_pos)
+
+
+func get_upcoming_turn_guidance(world_pos: Vector3, target_gate_idx: int = -1) -> Dictionary:
+	var proj := sample_track_projection(world_pos, target_gate_idx)
+	if not bool(proj["valid"]) or race_corners.is_empty() or race_total_length <= 1.0:
+		return {
+			"valid": false,
+			"direction": "STRAIGHT",
+			"next_turn_dir": "STRAIGHT",
+			"display_label": "STRAIGHT",
+			"severity": "NONE",
+			"distance_m": 0.0,
+			"in_turn": false,
+			"braking": false,
+			"then_dir": "",
+			"then_label": "",
+			"seg_idx": int(proj.get("seg_idx", -1)),
+		}
+
+	var arc_s: float = float(proj["arc_s"])
+	var corner_count := race_corners.size()
+	var best_idx := 0
+	var best_dist := INF
+	var best_in_turn := false
+
+	for i in range(corner_count):
+		var c: Dictionary = race_corners[i]
+		var entry_s: float = float(c["entry_s"])
+		var span: float = float(c["span_m"])
+		var since_entry := wrapf(arc_s - entry_s, 0.0, race_total_length)
+		var in_turn := since_entry <= span + 2.5
+		var eff_dist := 0.0 if in_turn else wrapf(entry_s - arc_s, 0.0, race_total_length)
+		if eff_dist < best_dist:
+			best_dist = eff_dist
+			best_idx = i
+			best_in_turn = in_turn
+
+	var cur_c: Dictionary = race_corners[best_idx]
+	var cur_dir: String = String(cur_c["dir"])
+	var cur_sev: String = String(cur_c["severity"])
+	var cur_label: String = String(cur_c["label"])
+
+	var next_c: Dictionary = race_corners[(best_idx + 1) % corner_count]
+	var gap_after := wrapf(float(next_c["entry_s"]) - float(cur_c["exit_s"]), 0.0, race_total_length)
+	var then_dir := ""
+	var then_label := ""
+	if gap_after <= CORNER_THEN_GAP_M:
+		then_dir = String(next_c["dir"])
+		then_label = "THEN %s (%d m)" % [then_dir, int(roundf(gap_after))]
+
+	var is_straight_mode := (not best_in_turn) and best_dist > CORNER_STRAIGHT_DIST_M
+	var dir_out := "STRAIGHT" if is_straight_mode else cur_dir
+	var label_out := "STRAIGHT" if is_straight_mode else cur_label
+	var braking := best_in_turn or (best_dist <= CORNER_BRAKING_DIST_M and cur_sev != "SLIGHT")
+
+	return {
+		"valid": true,
+		"direction": dir_out,
+		"next_turn_dir": cur_dir,
+		"display_label": label_out,
+		"severity": cur_sev,
+		"distance_m": best_dist,
+		"in_turn": best_in_turn,
+		"braking": braking,
+		"then_dir": then_dir,
+		"then_label": then_label,
+		"angle_deg": float(cur_c["angle_deg"]),
+		"seg_idx": int(proj["seg_idx"]),
+		"arc_s": arc_s,
+	}
+
+
+func get_sector_polyline_points(from_wp: int, to_wp: int, start_override: Vector2 = Vector2.INF) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var n := race_route_points.size()
+	if n < 2 or from_wp < 0 or to_wp < 0:
+		return out
+	var f_wp := ((from_wp % n) + n) % n
+	var t_wp := ((to_wp % n) + n) % n
+	if start_override.is_finite():
+		out.append(start_override)
+		var fwd_steps: int = (t_wp - f_wp + n) % n
+		var back_steps: int = (f_wp - t_wp + n) % n
+		var is_overshot: bool = (back_steps == 0) or (back_steps <= 2 and back_steps < fwd_steps)
+		if is_overshot:
+			for step in range(back_steps + 1):
+				var b_wp: int = (f_wp - step + n) % n
+				if race_route_points[b_wp].distance_squared_to(out[out.size() - 1]) > 0.04:
+					out.append(race_route_points[b_wp])
+			return out
+
+		var next_wp := (f_wp + 1) % n
+		var idx := next_wp
+		var guard := 0
+		while guard <= n:
+			guard += 1
+			if race_route_points[idx].distance_squared_to(out[out.size() - 1]) > 0.04:
+				out.append(race_route_points[idx])
+			if idx == t_wp:
+				break
+			idx = (idx + 1) % n
+	else:
+		var idx := f_wp
+		var guard := 0
+		while guard <= n:
+			guard += 1
+			out.append(race_route_points[idx])
+			if idx == t_wp:
+				break
+			idx = (idx + 1) % n
+	return out
+
+
+func get_gate_wp_index(gate_idx: int) -> int:
+	if gate_idx >= 0 and gate_idx < race_checkpoint_wp_indices.size():
+		return int(race_checkpoint_wp_indices[gate_idx])
+	return -1
+
+
+func get_gate_position(gate_idx: int) -> Vector3:
+	if gate_idx >= 0 and gate_idx < race_checkpoints.size():
+		return race_checkpoints[gate_idx].get("pos", race_start_pos) as Vector3
+	return race_start_pos
