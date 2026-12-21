@@ -9,6 +9,8 @@ const PlayerProfileScript := preload("res://game/core/player_profile.gd")
 const VehicleCatalogScript := preload("res://game/vehicles/vehicle_catalog.gd")
 const VehicleSpawnerScript := preload("res://game/vehicles/vehicle_spawner.gd")
 const StreetCityLayout := preload("res://game/world/street_city_layout.gd")
+const WorldRegionRegistry := preload("res://game/world/regions/world_region_registry.gd")
+const WorldRegionDefinition := preload("res://game/world/regions/world_region_definition.gd")
 const DistrictBeacon := preload("res://game/world/district_beacon.gd")
 const ShowroomEntrance := preload("res://game/world/showroom_entrance.gd")
 const GARAGE_SCENE := preload("res://game/ui/garage_screen.tscn")
@@ -27,6 +29,7 @@ const VEHICLE_SCENE := preload("res://game/vehicles/street_vehicle.tscn")
 
 signal return_to_menu_requested
 signal garage_overlay_toggled(is_open: bool)
+signal active_region_changed(old_region_id: String, new_region_id: String)
 
 @onready var streamer: Node3D = $NexusCityStreamer
 @onready var lighting: Node = $StreetLightingController
@@ -47,6 +50,9 @@ var _rival_vehicle: StreetVehicle = null
 var _rival_ai: RaceAIController = null
 var _route_guidance_visuals: RaceRouteGuidanceVisuals = null
 var _map_db: WorldMapDatabase = null
+var _region_registry: WorldRegionRegistry = null
+var _active_region_id: String = ""
+var _last_vel_source: Node3D = null
 var _wp_active: bool = false
 var _wp_name: String = ""
 var _wp_pos: Vector3 = Vector3.ZERO
@@ -73,6 +79,9 @@ func set_initial_district(district_id: String) -> void:
 func _ready() -> void:
 	add_to_group("street_city_world")
 	StreetInput.claim_virtual_lifecycle_owner(get_instance_id())
+	_region_registry = WorldRegionRegistry.create_default_registry()
+	if streamer and streamer.has_method("set_region_registry"):
+		streamer.set_region_registry(_region_registry)
 	StreetSettings.load_and_apply()
 	if lighting and lighting.has_method("apply_preset"):
 		lighting.apply_preset(clampi(StreetSettings.lighting_preset, 0, 2))
@@ -371,6 +380,8 @@ func _exit_tree() -> void:
 		if is_inside_tree() and get_tree():
 			get_tree().paused = false
 	StreetInput.clear_virtual_sources_if_owner(get_instance_id())
+	_region_registry = null
+	_last_vel_source = null
 	_garage_overlay_layer = null
 	_garage_screen = null
 	_garage_suspended_layers.clear()
@@ -443,11 +454,16 @@ func _process(_delta: float) -> void:
 	if not player or not city_hud:
 		return
 	var driving: bool = (vehicle != null and bool(vehicle.is_occupied))
+	var vel_src: Node3D = (vehicle as Node3D) if driving else (player as Node3D)
+	if vel_src != _last_vel_source and streamer and streamer.has_method("set_velocity_source"):
+		_last_vel_source = vel_src
+		streamer.set_velocity_source(vel_src)
 	var pos := vehicle.global_position if driving else player.global_position
 	var p_model := player.get_node_or_null("Model") as Node3D
 	var heading_yaw: float = vehicle.rotation.y if driving else (p_model.rotation.y if p_model else 0.0)
 
-	var zinfo := StreetCityLayout.get_zone_info(pos)
+	_update_active_region(pos)
+	var zinfo := StreetCityLayout.get_zone_info_for_registry(pos, _region_registry)
 	var zname := String(zinfo.get("name", "Metro Sector"))
 	if zname != _last_zone_name:
 		_last_zone_name = zname
@@ -511,9 +527,36 @@ func _process(_delta: float) -> void:
 		world_map.update_actors(pos, heading_yaw, has_rival, rival_pos, rival_yaw, is_racing, active_cp, finish_leg)
 
 
+func get_region_registry() -> WorldRegionRegistry:
+	return _region_registry
+
+
+func get_active_region_id() -> String:
+	return _active_region_id
+
+
+func _update_active_region(pos: Vector3) -> void:
+	if _region_registry == null:
+		return
+	var reg := _region_registry.get_region_for_world_pos(pos)
+	var new_id := reg.region_id if reg else ""
+	if new_id.is_empty() or new_id == _active_region_id:
+		return
+	var old_id := _active_region_id
+	_active_region_id = new_id
+	if lighting and lighting.has_method("set_region_environment"):
+		lighting.set_region_environment(reg.environment_profile if reg else null)
+	if streamer and streamer.has_method("request_region_manifest") and reg:
+		for adj in _region_registry.find_adjacent_regions(new_id, 128.0):
+			streamer.request_region_manifest(adj.region_id, false)
+	active_region_changed.emit(old_id, new_id)
+
+
 func _setup_navigation_map() -> void:
 	var rdef := race_manager.race_definition if (race_manager and race_manager.race_definition) else RaceDefinition.create_downtown_circuit()
 	_map_db = WorldMapDatabase.new(rdef)
+	if _region_registry:
+		_map_db.build_from_registry(_region_registry, rdef)
 	if minimap_hud:
 		minimap_hud.set_map_database(_map_db)
 	if world_map:
@@ -703,9 +746,12 @@ func _on_warp_requested(district_id: String) -> void:
 
 
 func warp_to_district(district_id: String, is_boot: bool = false) -> void:
-	var d: Dictionary = StreetCityLayout.DISTRICTS.get(district_id, StreetCityLayout.DISTRICTS["hub"])
+	var d: Dictionary = _region_registry.get_spawn_info(district_id) if _region_registry else {}
+	if d.is_empty():
+		d = StreetCityLayout.DISTRICTS.get(district_id, StreetCityLayout.DISTRICTS["hub"])
 	var spawn_p := d["spawn_player"] as Vector3
 	var spawn_c := d["spawn_car"] as Vector3
+	_update_active_region(spawn_c if (vehicle and vehicle.is_occupied) else spawn_p)
 
 	if vehicle and vehicle.is_occupied:
 		vehicle.global_position = spawn_c

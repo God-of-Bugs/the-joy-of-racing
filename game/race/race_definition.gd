@@ -6,6 +6,7 @@ extends Resource
 @export var race_id: String = "nayagarh_downtown_circuit"
 @export var race_name: String = "Vikas Marg Grand Loop"
 @export var subtitle: String = "Nayagarh Downtown Circuit"
+@export var region_id: String = "downtown"
 @export_range(1, 10) var total_laps: int = 2
 @export_range(1, 5) var countdown_seconds: int = 3
 @export var start_transform: Transform3D = Transform3D(Basis(Vector3.UP, PI), Vector3(-6.1, 0.05, 16.0))

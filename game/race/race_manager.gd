@@ -210,6 +210,8 @@ func start_race() -> bool:
 		return false
 
 	_reset_run_counters()
+	if _streamer and _streamer.has_method("prewarm_region_sync") and not race_definition.region_id.is_empty():
+		_streamer.prewarm_region_sync(race_definition.region_id)
 	_place_all_racers_on_start_grid(true)
 	_countdown_timer = float(max(1, race_definition.countdown_seconds))
 	_last_countdown_int = int(ceilf(_countdown_timer))
@@ -226,6 +228,8 @@ func restart_race() -> bool:
 		_vehicle.enter_vehicle(_player)
 
 	_reset_run_counters()
+	if _streamer and _streamer.has_method("prewarm_region_sync") and not race_definition.region_id.is_empty():
+		_streamer.prewarm_region_sync(race_definition.region_id)
 	_place_all_racers_on_start_grid(true)
 	_countdown_timer = float(max(1, race_definition.countdown_seconds))
 	_last_countdown_int = int(ceilf(_countdown_timer))

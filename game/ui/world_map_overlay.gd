@@ -11,7 +11,7 @@ signal map_toggled(is_open: bool)
 signal waypoint_selected(dest_name: String, world_pos: Vector3)
 signal waypoint_cleared
 
-const MIN_ZOOM := 1.25
+const MIN_ZOOM := 0.35
 const MAX_ZOOM := 5.25
 const DEFAULT_ZOOM := 1.80
 
@@ -293,8 +293,10 @@ func _on_canvas_gui_input(event: InputEvent) -> void:
 		var mm := event as InputEventMouseMotion
 		_drag_moved_px += mm.relative.length()
 		_view_center_world -= mm.relative / _zoom_px_per_m
-		_view_center_world.x = clampf(_view_center_world.x, -120.0, 120.0)
-		_view_center_world.y = clampf(_view_center_world.y, -180.0, 180.0)
+		var min_b: Vector2 = _map_db.world_min if _map_db else WorldMapDatabaseScript.WORLD_MIN
+		var max_b: Vector2 = _map_db.world_max if _map_db else WorldMapDatabaseScript.WORLD_MAX
+		_view_center_world.x = clampf(_view_center_world.x, min_b.x - 60.0, max_b.x + 60.0)
+		_view_center_world.y = clampf(_view_center_world.y, min_b.y - 60.0, max_b.y + 60.0)
 		map_canvas.queue_redraw()
 
 
@@ -316,12 +318,22 @@ func _on_canvas_draw() -> void:
 	var sz := map_canvas.size
 	var font := ThemeDB.fallback_font
 
-	# 1. Backdrop + Playable City Boundary
+	# 1. Backdrop + Dynamic Playable World Boundary
 	map_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.035, 0.05, 0.075, 1.0))
-	var tl := world_to_screen(WorldMapDatabaseScript.WORLD_MIN)
-	var br := world_to_screen(WorldMapDatabaseScript.WORLD_MAX)
+	var tl := world_to_screen(_map_db.world_min)
+	var br := world_to_screen(_map_db.world_max)
 	map_canvas.draw_rect(Rect2(tl, br - tl), Color(0.06, 0.085, 0.12, 1.0))
 	map_canvas.draw_rect(Rect2(tl, br - tl), Color(0.32, 0.72, 0.88, 0.45), false, 1.5)
+
+	# 1b. Unloaded Registered Region Outlines (lightweight metadata, zero 3D instancing)
+	for reg_out: Dictionary in _map_db.unloaded_region_outlines:
+		var rr: Rect2 = reg_out["rect"]
+		var r_tl := world_to_screen(rr.position)
+		var r_br := world_to_screen(rr.end)
+		var rc := reg_out.get("color", Color(0.45, 0.78, 0.92, 0.85)) as Color
+		map_canvas.draw_rect(Rect2(r_tl, r_br - r_tl), Color(rc.r, rc.g, rc.b, 0.06))
+		map_canvas.draw_rect(Rect2(r_tl, r_br - r_tl), Color(rc.r, rc.g, rc.b, 0.45), false, 1.2)
+		map_canvas.draw_string(font, r_tl + Vector2(8, 16), String(reg_out.get("display_name", "")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(rc.r, rc.g, rc.b, 0.85))
 
 	# 2. Subtle District Tints
 	for dz: Dictionary in _map_db.district_zones:

@@ -16,6 +16,9 @@ var current_night_factor: float = 0.0
 var _debug_hotkeys_active: bool = false
 
 const SHARED_MAT_DIR := "res://scene/nexus_street/materials/"
+const WorldRegionEnvironment := preload("res://game/world/regions/world_region_environment.gd")
+
+var _active_region_env: WorldRegionEnvironment = null
 
 var _mat_lamp: StandardMaterial3D
 var _mat_warm: StandardMaterial3D
@@ -63,7 +66,13 @@ func _input(event: InputEvent) -> void:
 				apply_preset(Preset.NIGHT)
 
 
+func set_region_environment(env_profile: WorldRegionEnvironment) -> void:
+	_active_region_env = env_profile if (env_profile and env_profile.enabled) else null
+	apply_preset(current_preset)
+
+
 func _exit_tree() -> void:
+	_active_region_env = null
 	_sign_mats.clear()
 	_mat_lamp = null
 	_mat_warm = null
@@ -156,13 +165,22 @@ func apply_preset(preset: Preset) -> void:
 				env.glow_bloom = 0.06
 				env.glow_hdr_threshold = 1.05
 
+	if _active_region_env and _active_region_env.enabled:
+		if env:
+			env.fog_light_color = _active_region_env.get_fog_color_for_preset(int(preset))
+			env.fog_density = _active_region_env.get_fog_density_for_preset(int(preset))
+			env.ambient_light_energy *= clampf(_active_region_env.ambient_energy_scale, 0.1, 3.0)
+		if sun_light:
+			sun_light.light_energy *= clampf(_active_region_env.sun_energy_scale, 0.1, 3.0)
+
 	_update_lights_and_materials(night_factor)
 
 
 func _update_lights_and_materials(night_factor: float) -> void:
 	current_night_factor = night_factor
-	for node in get_tree().get_nodes_in_group("street_lights"):
-		_apply_light_factor(node, night_factor)
+	if is_inside_tree():
+		for node in get_tree().get_nodes_in_group("street_lights"):
+			_apply_light_factor(node, night_factor)
 
 	if _mat_lamp:
 		_mat_lamp.emission_energy_multiplier = 3.0 * night_factor

@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="WorldRegionDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/world/regions/world_region_definition.gd" id="1_regdef"]
+[ext_resource type="Script" path="res://game/world/regions/world_region_environment.gd" id="2_env"]
+[ext_resource type="Script" path="res://game/world/downtown/nayagarh_downtown_catalog.gd" id="3_cat"]
+
+[sub_resource type="Resource" id="WorldRegionEnvironment_dt"]
+script = ExtResource("2_env")
+enabled = false
+
+[resource]
+script = ExtResource("1_regdef")
+region_id = "downtown"
+display_name = "Nayagarh Downtown"
+region_type = "urban"
+chunk_rect = Rect2i(-1, -2, 3, 5)
+world_bounds_xz = Rect2(-72.4, -148.7, 144.8, 286.8)
+base_elevation_y = 0.0
+min_elevation_y = 0.0
+max_elevation_y = 0.0
+default_spawn_id = "hub"
+provider_script = ExtResource("3_cat")
+streaming_radius_override = -1
+environment_profile = SubResource("WorldRegionEnvironment_dt")
+race_definition_paths = Array[String]([])

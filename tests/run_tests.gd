@@ -8,6 +8,8 @@ const TestCityVehicleH2D2 := preload("res://tests/test_city_vehicle_integration.
 const TestShowroomGarageH2D3 := preload("res://tests/test_showroom_garage_overlay.gd")
 const TestRaceNavigationH4Nav := preload("res://tests/test_race_navigation.gd")
 const TestStreetInputH4 := preload("res://tests/test_street_input.gd")
+const TestWorldRegionRegistryH3 := preload("res://tests/test_world_region_registry.gd")
+const TestWorldStreamingH3 := preload("res://tests/test_world_streaming_h3.gd")
 
 
 func _initialize() -> void:
@@ -23,6 +25,8 @@ func _run_all() -> void:
 		TestShowroomGarageH2D3.new(),
 		TestRaceNavigationH4Nav.new(),
 		TestStreetInputH4.new(),
+		TestWorldRegionRegistryH3.new(),
+		TestWorldStreamingH3.new(),
 	]
 
 	var total_passed := 0

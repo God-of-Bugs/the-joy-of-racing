@@ -100,3 +100,11 @@ static func get_zone_info(world_pos: Vector3) -> Dictionary:
 	if c.x == 1:
 		return DISTRICTS["industrial"]
 	return {"name": "Nayagarh Downtown", "role": "Metropolitan District"}
+
+
+static func get_zone_info_for_registry(world_pos: Vector3, registry: Object) -> Dictionary:
+	if registry and registry.has_method("get_region_for_world_pos"):
+		var reg: Variant = registry.call("get_region_for_world_pos", world_pos)
+		if reg != null and "region_id" in reg and String(reg.region_id) != "downtown":
+			return {"name": String(reg.display_name), "role": String(reg.region_type).capitalize() + " Region"}
+	return get_zone_info(world_pos)

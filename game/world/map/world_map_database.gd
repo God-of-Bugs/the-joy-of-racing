@@ -6,6 +6,8 @@ extends RefCounted
 
 const StreetCityLayout := preload("res://game/world/street_city_layout.gd")
 const RaceDefScript := preload("res://game/race/race_definition.gd")
+const WorldRegionRegistry := preload("res://game/world/regions/world_region_registry.gd")
+const WorldRegionDefinition := preload("res://game/world/regions/world_region_definition.gd")
 
 ## Playable world footprint inside perimeter walls (DowntownRoadBuilder).
 const WORLD_MIN := Vector2(-72.4, -148.7)
@@ -41,7 +43,15 @@ var race_corners: Array[Dictionary] = []
 
 var _astar: AStar2D = AStar2D.new()
 var _node_positions: Dictionary = {} # int id -> Vector2 (x, z)
+var _node_elevations: Dictionary = {} # int id -> float (y)
 var _edges: Array[Vector2i] = [] # Pairs of connected AStar node IDs
+var _next_node_id: int = 1
+var _region_registry: WorldRegionRegistry = null
+var _portal_node_ids: Dictionary = {} # String "region_id:portal_id" -> int global_node_id
+var world_min: Vector2 = WORLD_MIN
+var world_max: Vector2 = WORLD_MAX
+var unloaded_region_outlines: Array[Dictionary] = []
+var portal_validation_errors: Array[String] = []
 
 
 func _init(race_def: RaceDefinition = null) -> void:
@@ -57,7 +67,14 @@ func build_downtown_map(race_def: RaceDefinition) -> void:
 	race_checkpoints.clear()
 	_astar.clear()
 	_node_positions.clear()
+	_node_elevations.clear()
 	_edges.clear()
+	_portal_node_ids.clear()
+	unloaded_region_outlines.clear()
+	portal_validation_errors.clear()
+	world_min = WORLD_MIN
+	world_max = WORLD_MAX
+	_next_node_id = 1
 
 	# 1. Exact drivable road centerlines & widths from DowntownRoadBuilder
 	road_segments = [
@@ -192,6 +209,171 @@ func _build_road_graph() -> void:
 		if _astar.has_point(pair.x) and _astar.has_point(pair.y) and not _astar.are_points_connected(pair.x, pair.y):
 			_astar.connect_points(pair.x, pair.y, true)
 			_edges.append(pair)
+	_next_node_id = next_id
+	for nid in _node_positions:
+		_node_elevations[nid] = 0.0
+
+
+func build_from_registry(registry: WorldRegionRegistry, race_def: RaceDefinition = null) -> void:
+	_region_registry = registry
+	build_downtown_map(race_def if race_def else RaceDefScript.create_downtown_circuit())
+	if registry == null:
+		return
+
+	var g_bounds := registry.get_global_world_bounds()
+	world_min = g_bounds.position
+	world_max = g_bounds.end
+
+	var all_regions := registry.get_all_regions()
+	for reg in all_regions:
+		if reg == null or reg.region_id == "downtown":
+			continue
+		var local_to_global := {}
+		for n_data: Dictionary in reg.nav_nodes:
+			var l_id := String(n_data.get("id", ""))
+			if l_id.is_empty():
+				continue
+			var n_pos := n_data.get("pos", Vector3.ZERO) as Vector3
+			var gid := _next_node_id
+			_next_node_id += 1
+			_astar.add_point(gid, Vector2(n_pos.x, n_pos.z))
+			_node_positions[gid] = Vector2(n_pos.x, n_pos.z)
+			_node_elevations[gid] = n_pos.y
+			local_to_global[l_id] = gid
+			var pid := String(n_data.get("portal_id", ""))
+			if not pid.is_empty():
+				_portal_node_ids["%s:%s" % [reg.region_id, pid]] = gid
+
+		for e_data: Dictionary in reg.nav_edges:
+			var la := String(e_data.get("a", ""))
+			var lb := String(e_data.get("b", ""))
+			if local_to_global.has(la) and local_to_global.has(lb):
+				var ga: int = local_to_global[la]
+				var gb: int = local_to_global[lb]
+				if ga != gb and not _astar.are_points_connected(ga, gb):
+					_astar.connect_points(ga, gb, true)
+					_edges.append(Vector2i(ga, gb))
+
+		for seg: Dictionary in reg.road_segments:
+			road_segments.append(seg.duplicate())
+
+		for dz: Dictionary in reg.districts:
+			district_zones.append(dz.duplicate())
+
+		unloaded_region_outlines.append({
+			"region_id": reg.region_id,
+			"display_name": reg.display_name,
+			"rect": reg.world_bounds_xz,
+			"roads": reg.road_segments.duplicate(),
+			"min_elevation_y": reg.min_elevation_y,
+			"max_elevation_y": reg.max_elevation_y,
+			"color": Color(0.45, 0.78, 0.92, 0.85),
+		})
+
+	# Ensure portal anchor nodes exist and validate/stitch reciprocal portals without duplicates.
+	for reg in all_regions:
+		if reg == null:
+			continue
+		for p in reg.portals:
+			if p == null:
+				continue
+			var pk := "%s:%s" % [reg.region_id, p.portal_id]
+			if not _portal_node_ids.has(pk):
+				var p2 := Vector2(p.world_pos.x, p.world_pos.z)
+				var near_id := _find_nearest_node_in_rect(p2, reg.world_bounds_xz.grow(16.0))
+				var pid_node := _next_node_id
+				_next_node_id += 1
+				_astar.add_point(pid_node, p2)
+				_node_positions[pid_node] = p2
+				_node_elevations[pid_node] = p.world_pos.y
+				_portal_node_ids[pk] = pid_node
+				if near_id >= 0 and not _astar.are_points_connected(near_id, pid_node):
+					_astar.connect_points(near_id, pid_node, true)
+					_edges.append(Vector2i(near_id, pid_node))
+
+	portal_validation_errors = registry.validate_all_portals()
+	var connected_portals := {}
+	for reg in all_regions:
+		if reg == null:
+			continue
+		for p in reg.portals:
+			if p == null:
+				continue
+			var res := registry.resolve_portal(reg.region_id, p.portal_id)
+			if not bool(res.get("valid", false)):
+				continue
+			var pk_a := "%s:%s" % [reg.region_id, p.portal_id]
+			var dst_p = res.get("target_portal")
+			if dst_p == null:
+				continue
+			var pk_b := "%s:%s" % [p.target_region_id, String(dst_p.portal_id)]
+			var pair_key := "%s|%s" % [pk_a, pk_b] if pk_a < pk_b else "%s|%s" % [pk_b, pk_a]
+			if connected_portals.has(pair_key):
+				continue
+			if p.world_pos.distance_to(dst_p.world_pos) > 0.25 or absf(p.road_width - dst_p.road_width) > 1.0:
+				continue
+			var yaw_ok := minf(
+				absf(angle_difference(p.yaw, dst_p.yaw)),
+				absf(angle_difference(p.yaw, wrapf(dst_p.yaw + PI, -PI, PI)))
+			) <= 0.15
+			if not yaw_ok:
+				continue
+			if _portal_node_ids.has(pk_a) and _portal_node_ids.has(pk_b):
+				var ga: int = _portal_node_ids[pk_a]
+				var gb: int = _portal_node_ids[pk_b]
+				if ga != gb and not _astar.are_points_connected(ga, gb):
+					_astar.connect_points(ga, gb, true)
+					_edges.append(Vector2i(ga, gb))
+				connected_portals[pair_key] = true
+
+
+func _find_nearest_node_in_rect(pt: Vector2, bounds: Rect2) -> int:
+	var best_id := -1
+	var best_d := INF
+	for nid in _node_positions:
+		var np: Vector2 = _node_positions[nid]
+		if not bounds.has_point(np):
+			continue
+		var d := pt.distance_squared_to(np)
+		if d < best_d:
+			best_d = d
+			best_id = int(nid)
+	return best_id
+
+
+func get_node_elevation(node_id: int) -> float:
+	return float(_node_elevations.get(node_id, 0.0))
+
+
+func _interp_edge_elevation(edge: Vector2i, pt_xz: Vector2) -> float:
+	if edge.x < 0 or edge.y < 0:
+		return 0.0
+	var pa: Vector2 = _node_positions.get(edge.x, Vector2.ZERO)
+	var pb: Vector2 = _node_positions.get(edge.y, Vector2.ZERO)
+	var ea: float = float(_node_elevations.get(edge.x, 0.0))
+	var eb: float = float(_node_elevations.get(edge.y, 0.0))
+	var ab := pb - pa
+	var len_sq := ab.length_squared()
+	if len_sq < 0.0001:
+		return ea
+	var t := clampf((pt_xz - pa).dot(ab) / len_sq, 0.0, 1.0)
+	return lerpf(ea, eb, t)
+
+
+func _edge_distance_3d(id_a: int, id_b: int) -> float:
+	var pa: Vector2 = _node_positions[id_a]
+	var pb: Vector2 = _node_positions[id_b]
+	var dy: float = float(_node_elevations.get(id_b, 0.0)) - float(_node_elevations.get(id_a, 0.0))
+	var dx: float = pb.x - pa.x
+	var dz: float = pb.y - pa.y
+	return sqrt(dx * dx + dy * dy + dz * dz)
+
+
+func is_within_playable_bounds(world_pos: Vector3) -> bool:
+	return (
+		world_pos.x >= world_min.x and world_pos.x <= world_max.x
+		and world_pos.z >= world_min.y and world_pos.z <= world_max.y
+	)
 
 
 static func is_within_playable_world(world_pos: Vector3) -> bool:
@@ -225,10 +407,10 @@ func snap_to_nearest_road_point(world_pos: Vector3) -> Dictionary:
 
 
 func compute_route(from_world: Vector3, to_world: Vector3) -> Dictionary:
-	if not is_within_playable_world(to_world):
+	if not is_within_playable_bounds(to_world):
 		return {
 			"reachable": false,
-			"reason": "Destination outside Nayagarh Downtown road network",
+			"reason": "Destination outside registered road network",
 			"points": PackedVector2Array(),
 			"distance": 0.0,
 		}
@@ -243,14 +425,17 @@ func compute_route(from_world: Vector3, to_world: Vector3) -> Dictionary:
 	var start_pt: Vector2 = start_snap["point"]
 	var end_pt: Vector2 = end_snap["point"]
 
-	# Same road segment -> direct line without crossing median!
+	# Same road segment -> direct line without crossing median! (Uses 3D elevation-aware distance.)
 	if start_edge == end_edge:
 		var direct_pts := PackedVector2Array([start_pt, end_pt])
+		var sy := _interp_edge_elevation(start_edge, start_pt)
+		var ey := _interp_edge_elevation(end_edge, end_pt)
+		var dist_3d := Vector3(end_pt.x - start_pt.x, ey - sy, end_pt.y - start_pt.y).length()
 		return {
 			"reachable": true,
 			"reason": "",
 			"points": direct_pts,
-			"distance": start_pt.distance_to(end_pt),
+			"distance": dist_3d,
 		}
 
 	# Choose best endpoint pair (AStar start_id -> end_id) including exact snapped entry/exit distance
@@ -259,22 +444,26 @@ func compute_route(from_world: Vector3, to_world: Vector3) -> Dictionary:
 	var best_total := INF
 	var best_path := PackedVector2Array()
 
+	var start_elev := _interp_edge_elevation(start_edge, start_pt)
+	var end_elev := _interp_edge_elevation(end_edge, end_pt)
 	for s_id in start_candidates:
 		var s_node_pt := _node_positions[s_id] as Vector2
-		var d_entry := start_pt.distance_to(s_node_pt)
+		var s_node_y := float(_node_elevations.get(s_id, 0.0))
+		var d_entry := Vector3(s_node_pt.x - start_pt.x, s_node_y - start_elev, s_node_pt.y - start_pt.y).length()
 		for e_id in end_candidates:
 			var id_path := _astar.get_id_path(s_id, e_id)
 			if id_path.is_empty():
 				continue
 			var e_node_pt := _node_positions[e_id] as Vector2
-			var d_exit := e_node_pt.distance_to(end_pt)
+			var e_node_y := float(_node_elevations.get(e_id, 0.0))
+			var d_exit := Vector3(end_pt.x - e_node_pt.x, end_elev - e_node_y, end_pt.y - e_node_pt.y).length()
 			var pts := PackedVector2Array()
 			pts.append(start_pt)
 			var total := d_entry + d_exit
 			for i in range(id_path.size()):
 				var wp := _node_positions[id_path[i]] as Vector2
 				if i > 0:
-					total += wp.distance_to(_node_positions[id_path[i - 1]] as Vector2)
+					total += _edge_distance_3d(id_path[i - 1], id_path[i])
 				if wp.distance_squared_to(pts[pts.size() - 1]) > 0.25:
 					pts.append(wp)
 			if end_pt.distance_squared_to(pts[pts.size() - 1]) > 0.25:
