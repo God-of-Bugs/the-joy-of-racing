@@ -67,7 +67,7 @@ func _make_portal(pid: String, target_reg: String, target_p: String, pos: Vector
 
 func _test_downtown_tres_and_default_registry() -> void:
 	var reg: WorldRegionRegistry = WorldRegionRegistry.create_default_registry()
-	_check(reg.get_region_count() == 1, "Default registry loads Downtown region.")
+	_check(reg.get_region_count() == 3, "Default registry loads Downtown, South Expressway, and GP Circuit.")
 	var dt: WorldRegionDefinition = reg.get_region("downtown")
 	_check(dt != null and dt.is_valid(), "region_downtown.tres loads cleanly and validates.")
 	if dt == null:
@@ -83,9 +83,9 @@ func _test_downtown_tres_and_default_registry() -> void:
 	_check(reg.get_region_for_chunk(Vector2i(0, 0)) == dt, "Chunk (0,0) belongs to Downtown.")
 	_check(reg.get_region_for_chunk(Vector2i(-1, -2)) == dt, "Chunk (-1,-2) belongs to Downtown.")
 	_check(reg.get_region_for_chunk(Vector2i(1, 2)) == dt, "Chunk (1,2) belongs to Downtown.")
-	_check(reg.get_region_for_chunk(Vector2i(5, 5)) == null, "Distant chunk (5,5) is unregistered.")
+	_check(reg.get_region_for_chunk(Vector2i(15, 15)) == null, "Distant chunk (15,15) is unregistered.")
 	_check(reg.get_region_for_world_pos(Vector3(0, 0, 0)) == dt, "Origin resolves to Downtown.")
-	_check(reg.get_region_for_world_pos(Vector3(500, 0, 500)) == null, "Far position returns null region.")
+	_check(reg.get_region_for_world_pos(Vector3(1500, 0, 1500)) == null, "Far position returns null region.")
 
 	var hub_info: Dictionary = reg.get_spawn_info("hub")
 	_check(hub_info.has("spawn_player") and hub_info.has("spawn_car"), "get_spawn_info preserves StreetCityLayout dict keys.")
@@ -113,14 +113,18 @@ func _test_duplicate_invalid_and_overlapping_regions() -> void:
 	_check(not bool(reg.register_region(overlap, false)["ok"]), "Overlapping chunk_rect rejected.")
 
 	# Non-overlapping adjacent synthetic region succeeds
+	var base_count := reg.get_region_count()
 	var mtn := _make_region("mountain", Rect2i(-1, -6, 3, 4), Rect2(-96, -416, 192, 267.3))
 	_check(bool(reg.register_region(mtn, false)["ok"]), "Valid non-overlapping region registers.")
-	_check(reg.get_region_count() == 2, "Registry count is now 2.")
+	_check(reg.get_region_count() == base_count + 1, "Registry count incremented by 1.")
 	var ids: Array[WorldRegionDefinition] = reg.get_all_regions()
-	_check(ids[0].region_id == "downtown" and ids[1].region_id == "mountain", "Registry returns deterministically sorted regions.")
+	_check(ids[0].region_id == "circuit_nayagarh" and ids[1].region_id == "downtown" and ids[2].region_id == "highway_south" and ids[3].region_id == "mountain", "Registry returns deterministically sorted regions.")
 
 	var adj: Array[WorldRegionDefinition] = reg.find_adjacent_regions("downtown", 32.0)
-	_check(adj.size() == 1 and adj[0].region_id == "mountain", "Adjacent lookup detects neighboring region within buffer.")
+	var adj_ids: Array[String] = []
+	for a in adj:
+		adj_ids.append(a.region_id)
+	_check(adj_ids.has("mountain") and adj_ids.has("highway_south"), "Adjacent lookup detects neighboring regions within buffer.")
 
 	var gb: Rect2 = reg.get_global_world_bounds()
 	_check(gb.position.y <= -415.0 and gb.end.y >= 138.0, "Global world bounds expand to cover all registered regions.")
@@ -176,6 +180,9 @@ func _test_manifest_path_validation() -> void:
 
 func _test_multi_region_map_database_elevation_and_h4_nav() -> void:
 	var reg: WorldRegionRegistry = WorldRegionRegistry.create_default_registry()
+	# Isolate Downtown->Mountain synthetic test cleanly by removing default highway/circuit regions
+	reg.unregister_region("highway_south")
+	reg.unregister_region("circuit_nayagarh")
 	var dt: WorldRegionDefinition = reg.get_region("downtown")
 	var dt_copy := dt.duplicate() as WorldRegionDefinition
 	var dt_portal := _make_portal("north_hw", "mountain_synth", "south_hw", Vector3(-4.5, 0.0, -128.0), 0.0, 12.0)

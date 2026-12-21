@@ -9,6 +9,8 @@ const StreetCityLayout := preload("res://game/world/street_city_layout.gd")
 
 const DEFAULT_REGION_PATHS: Array[String] = [
 	"res://game/world/regions/region_downtown.tres",
+	"res://game/world/regions/region_highway_south.tres",
+	"res://game/world/regions/region_circuit_nayagarh.tres",
 ]
 
 var _regions_by_id: Dictionary = {} # String -> WorldRegionDefinition

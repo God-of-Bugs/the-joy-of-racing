@@ -1,0 +1,60 @@
+[gd_resource type="Resource" script_class="WorldRegionDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/world/regions/world_region_definition.gd" id="1_regdef"]
+[ext_resource type="Script" path="res://game/world/regions/world_region_portal.gd" id="2_portal"]
+[ext_resource type="Script" path="res://game/world/regions/world_region_spawn.gd" id="3_spawn"]
+[ext_resource type="Script" path="res://game/world/highway/highway_catalog.gd" id="4_cat"]
+
+[sub_resource type="Resource" id="Portal_to_downtown"]
+script = ExtResource("2_portal")
+portal_id = "north_downtown"
+target_region_id = "downtown"
+target_portal_id = "south_expressway"
+world_pos = Vector3(0, 0, 160)
+yaw = 0.0
+road_width = 24.0
+corridor_name = "South Gateway Expressway"
+
+[sub_resource type="Resource" id="Portal_to_circuit"]
+script = ExtResource("2_portal")
+portal_id = "east_circuit"
+target_region_id = "circuit_nayagarh"
+target_portal_id = "west_paddock"
+world_pos = Vector3(96, 0, 384)
+yaw = -1.5707964
+road_width = 24.0
+corridor_name = "GP Circuit Approach"
+
+[sub_resource type="Resource" id="Spawn_hw_south"]
+script = ExtResource("3_spawn")
+spawn_id = "highway_south"
+display_name = "South Expressway — NH-48"
+role = "High-Speed Connector to GP Circuit"
+beacon_label = "EXPRESSWAY"
+player_pos = Vector3(-9.5, 1.05, 192)
+car_pos = Vector3(-5.5, 0.05, 192)
+spawn_yaw = 3.1415927
+beacon_pos = Vector3(-11, 0.15, 192)
+color = Color(0.24, 0.86, 0.56, 1)
+summary = "24m dual-carriageway expressway connecting Downtown to Nayagarh International GP Circuit."
+
+[resource]
+script = ExtResource("1_regdef")
+region_id = "highway_south"
+display_name = "South Expressway"
+region_type = "highway"
+chunk_rect = Rect2i(-1, 3, 3, 4)
+world_bounds_xz = Rect2(-96, 160, 192, 256)
+base_elevation_y = 0.0
+min_elevation_y = 0.0
+max_elevation_y = 2.0
+default_spawn_id = "highway_south"
+spawns = Array[ExtResource("3_spawn")]([SubResource("Spawn_hw_south")])
+districts = Array[Dictionary]([{"center": Vector2(0, 290), "color": Color(0.24, 0.86, 0.56, 1), "id": "highway_south", "label": "NH-48 EXPRESSWAY", "rect": Rect2(-96, 160, 192, 256)}])
+road_segments = Array[Dictionary]([{"a": Vector2(0, 134), "b": Vector2(0, 160), "elev_a": 0.0, "elev_b": 0.0, "name": "South Gateway Link", "tier": "highway", "width": 24.0}, {"a": Vector2(0, 160), "b": Vector2(0, 224), "elev_a": 0.0, "elev_b": 0.0, "name": "Expressway North", "tier": "highway", "width": 24.0}, {"a": Vector2(0, 224), "b": Vector2(0, 288), "elev_a": 0.0, "elev_b": 1.8, "name": "Expressway Overpass Up", "tier": "highway", "width": 24.0}, {"a": Vector2(0, 288), "b": Vector2(0, 352), "elev_a": 1.8, "elev_b": 0.0, "name": "Expressway Overpass Down", "tier": "highway", "width": 24.0}, {"a": Vector2(0, 352), "b": Vector2(0, 384), "elev_a": 0.0, "elev_b": 0.0, "name": "Grand Interchange N", "tier": "highway", "width": 24.0}, {"a": Vector2(0, 384), "b": Vector2(96, 384), "elev_a": 0.0, "elev_b": 0.0, "name": "Circuit Approach", "tier": "highway", "width": 24.0}, {"a": Vector2(-92, 384), "b": Vector2(0, 384), "elev_a": 0.0, "elev_b": 0.0, "name": "Desert Corridor Stub", "tier": "highway", "width": 24.0}])
+nav_nodes = Array[Dictionary]([{"id": "hw_n", "portal_id": "north_downtown", "pos": Vector3(0, 0, 160)}, {"id": "hw_up", "portal_id": "", "pos": Vector3(0, 0, 224)}, {"id": "hw_top", "portal_id": "", "pos": Vector3(0, 1.8, 288)}, {"id": "hw_dn", "portal_id": "", "pos": Vector3(0, 0, 352)}, {"id": "hw_ix", "portal_id": "", "pos": Vector3(0, 0, 384)}, {"id": "hw_e", "portal_id": "east_circuit", "pos": Vector3(96, 0, 384)}, {"id": "hw_w", "portal_id": "", "pos": Vector3(-92, 0, 384)}])
+nav_edges = Array[Dictionary]([{"a": "hw_n", "b": "hw_up", "tier": "highway", "width": 24.0}, {"a": "hw_up", "b": "hw_top", "tier": "highway", "width": 24.0}, {"a": "hw_top", "b": "hw_dn", "tier": "highway", "width": 24.0}, {"a": "hw_dn", "b": "hw_ix", "tier": "highway", "width": 24.0}, {"a": "hw_ix", "b": "hw_e", "tier": "highway", "width": 24.0}, {"a": "hw_ix", "b": "hw_w", "tier": "highway", "width": 24.0}])
+portals = Array[ExtResource("2_portal")]([SubResource("Portal_to_downtown"), SubResource("Portal_to_circuit")])
+provider_script = ExtResource("4_cat")
+streaming_radius_override = 2
+race_definition_paths = Array[String]([])

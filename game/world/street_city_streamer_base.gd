@@ -188,7 +188,9 @@ func _compute_lookahead_chunk(pos: Vector3, vel_xz: Vector2) -> Vector2i:
 	var speed := vel_xz.length()
 	if speed <= 5.0:
 		return Layout.world_to_chunk(pos)
-	var offset_len := minf(speed * velocity_lookahead_sec, max_lookahead_dist_m)
+	var eff_sec := velocity_lookahead_sec if speed <= 35.0 else maxf(velocity_lookahead_sec, 1.65)
+	var eff_cap := max_lookahead_dist_m if speed <= 35.0 else maxf(max_lookahead_dist_m, 145.0)
+	var offset_len := minf(speed * eff_sec, eff_cap)
 	var dir := vel_xz / speed
 	var pred_pos := Vector3(pos.x + dir.x * offset_len, pos.y, pos.z + dir.y * offset_len)
 	return Layout.world_to_chunk(pred_pos)

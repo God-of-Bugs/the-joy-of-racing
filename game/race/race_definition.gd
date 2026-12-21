@@ -18,6 +18,25 @@ extends Resource
 @export var off_route_warning_distance: float = 42.0
 @export var start_retrigger_cooldown: float = 2.5
 
+@export_group("H4 Event & Circuit Metadata")
+@export var event_category: String = "street" # "street" or "circuit"
+@export var is_clockwise: bool = true
+@export_range(1, 7) var default_ai_count: int = 1
+@export var vehicle_class_filter: String = "" # "", "street", "sport", "track"
+@export var track_half_width: float = 4.2
+@export var dnf_timeout_sec: float = 0.0 # 0 = no auto-DNF while racing
+@export var post_player_finish_grace_sec: float = 18.0
+@export var corner_board_placements: Array[Dictionary] = []
+@export var road_arrow_samples: Array[Dictionary] = []
+
+@export_group("Pit Lane (Foundation Ready)")
+@export var pit_enabled: bool = false
+@export var pit_speed_limit_mps: float = 16.7
+@export var pit_entry_pos: Vector3 = Vector3.ZERO
+@export var pit_exit_pos: Vector3 = Vector3.ZERO
+@export var pit_box_positions: Array[Transform3D] = []
+@export var pit_lane_waypoints: Array[Vector3] = []
+
 ## Ordered array of checkpoint Dictionaries:
 ## { "pos": Vector3, "yaw": float, "size": Vector3, "label": String }
 @export var checkpoints: Array[Dictionary] = []
@@ -51,6 +70,10 @@ static func create_downtown_circuit() -> RaceDefinition:
 	def.start_gate_yaw = 0.0
 	def.start_gate_size = Vector3(8.5, 4.5, 4.2)
 	def.off_route_warning_distance = 44.0
+	def.event_category = "street"
+	def.is_clockwise = true
+	def.default_ai_count = 3
+	def.track_half_width = 3.9
 
 	def.checkpoints = [
 		{

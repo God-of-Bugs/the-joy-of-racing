@@ -87,12 +87,12 @@ func _process(delta: float) -> void:
 		wrong_way_banner.modulate.a = 0.85 + 0.15 * sin(_wrong_way_pulse)
 
 
-func set_idle_preview(race_name: String) -> void:
+func set_idle_preview(race_name: String, mode_label: String = "STREET CIRCUIT") -> void:
 	telemetry_card.visible = true
 	race_title_lbl.text = race_name.to_upper()
 	if pos_lbl:
 		pos_lbl.text = "READY"
-	lap_lbl.text = "1v1 STREET"
+	lap_lbl.text = mode_label.to_upper()
 	cp_lbl.text = "DRIVE TO START"
 	timer_lbl.text = "00:00.00"
 	off_route_lbl.visible = false
@@ -172,6 +172,9 @@ func show_results(results: Dictionary) -> void:
 			var r_name := String(s.get("name", "Racer"))
 			if bool(s.get("finished", false)):
 				lines.append("%d. %s  —  %s" % [r_rank, r_name, format_time(float(s.get("finish_time", 0.0)))])
+			elif bool(s.get("dnf", false)):
+				var d_reason := String(s.get("dnf_reason", "Retired"))
+				lines.append("DNF. %s  —  %s" % [r_name, d_reason])
 			else:
 				lines.append("%d. %s  —  Lap %d (In Progress)" % [r_rank, r_name, int(s.get("current_lap", 1))])
 		res_standings_lbl.text = "\n".join(lines)
@@ -180,7 +183,7 @@ func show_results(results: Dictionary) -> void:
 	if DisplayServer.get_name() != "headless":
 		_prev_mouse_mode_on_results = Input.mouse_mode
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_apply_focus.bind(restart_btn).call_deferred()
+	_focus_restart_button_deferred.call_deferred()
 
 
 func hide_results() -> void:
@@ -283,9 +286,9 @@ func _on_turn_arrow_draw() -> void:
 		turn_arrow_canvas.draw_colored_polygon(head, col)
 
 
-static func _apply_focus(ctrl: Control) -> void:
-	if is_instance_valid(ctrl) and ctrl.is_inside_tree() and ctrl.is_visible_in_tree():
-		ctrl.grab_focus()
+func _focus_restart_button_deferred() -> void:
+	if is_instance_valid(restart_btn) and restart_btn.is_inside_tree() and restart_btn.is_visible_in_tree():
+		restart_btn.grab_focus()
 
 
 static func _ordinal(rank: int) -> String:

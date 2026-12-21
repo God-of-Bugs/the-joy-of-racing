@@ -5,6 +5,7 @@ class_name NayagarhCityStreamer
 extends "res://game/world/street_city_streamer_base.gd"
 
 const Catalog := preload("res://game/world/downtown/nayagarh_downtown_catalog.gd")
+const HighwayCatalog := preload("res://game/world/highway/highway_catalog.gd")
 const CityLayout := preload("res://game/world/street_city_layout.gd")
 
 const DOWNTOWN_SKYLINES_MAX_X := 3
@@ -56,7 +57,10 @@ func _spawn_chunk(coords: Vector2i) -> void:
 		owner_id = owner_reg.region_id
 		chunk.name = "%sChunk_%d_%d" % [owner_id.capitalize(), coords.x, coords.y]
 		var reg_scenes := get_region_resources(owner_id)
-		if owner_reg.provider_script and owner_reg.provider_script.has_method("populate_chunk"):
+		if owner_id == "downtown" and coords == Vector2i(0, 2) and _region_registry != null and _region_registry.get_region("highway_south") != null:
+			# Open Downtown South Gateway (0, 2) ONLY when highway_south is actually registered!
+			HighwayCatalog.populate_open_south_gateway(chunk, _scenes if reg_scenes.is_empty() else reg_scenes)
+		elif owner_reg.provider_script and owner_reg.provider_script.has_method("populate_chunk"):
 			owner_reg.provider_script.call("populate_chunk", chunk, coords, reg_scenes)
 		elif owner_id == "downtown":
 			Catalog.populate_chunk(chunk, coords, _scenes if reg_scenes.is_empty() else reg_scenes)

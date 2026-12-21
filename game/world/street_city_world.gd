@@ -18,6 +18,10 @@ const SURYA_MOTORS_ENTRANCE_POS := ShowroomEntrance.DEFAULT_WORLD_POS
 const SURYA_MOTORS_DELIVERY_POS := Vector3(6.6, 0.02, -85.0)
 const GARAGE_REOPEN_COOLDOWN_MS := 400
 const RaceDefinition := preload("res://game/race/race_definition.gd")
+const RaceEventDefinition := preload("res://game/race/race_event_definition.gd")
+const RaceEventRegistry := preload("res://game/race/race_event_registry.gd")
+const AIDriverProfile := preload("res://game/race/ai_driver_profile.gd")
+const StreetInteractableScript := preload("res://game/core/street_interactable.gd")
 const RaceManager := preload("res://game/race/race_manager.gd")
 const RaceAIController := preload("res://game/race/race_ai_controller.gd")
 const RaceRouteGuidanceVisuals := preload("res://game/race/race_route_guidance_visuals.gd")
@@ -48,6 +52,10 @@ var _active_beacon_idx: int = 1 # Start compass guiding toward Downtown Race Gri
 var _last_zone_name: String = ""
 var _rival_vehicle: StreetVehicle = null
 var _rival_ai: RaceAIController = null
+var _rivals: Array[Dictionary] = []
+var _event_registry: RaceEventRegistry = null
+var _active_event_id: String = RaceEventRegistry.DEFAULT_EVENT_ID
+var _paddock_trigger: StreetInteractable = null
 var _route_guidance_visuals: RaceRouteGuidanceVisuals = null
 var _map_db: WorldMapDatabase = null
 var _region_registry: WorldRegionRegistry = null
@@ -521,10 +529,11 @@ func _process(_delta: float) -> void:
 	var has_rival := (_rival_vehicle != null and is_instance_valid(_rival_vehicle))
 	var rival_pos := _rival_vehicle.global_position if has_rival else Vector3.ZERO
 	var rival_yaw := _rival_vehicle.rotation.y if has_rival else 0.0
+	var rivals_snap: Array[Dictionary] = race_manager.get_rivals_snapshot() if race_manager else []
 	if minimap_hud:
-		minimap_hud.update_state(pos, heading_yaw, has_rival, rival_pos, rival_yaw, is_racing, active_cp, finish_leg)
+		minimap_hud.update_state(pos, heading_yaw, has_rival, rival_pos, rival_yaw, is_racing, active_cp, finish_leg, rivals_snap)
 	if world_map:
-		world_map.update_actors(pos, heading_yaw, has_rival, rival_pos, rival_yaw, is_racing, active_cp, finish_leg)
+		world_map.update_actors(pos, heading_yaw, has_rival, rival_pos, rival_yaw, is_racing, active_cp, finish_leg, rivals_snap)
 
 
 func get_region_registry() -> WorldRegionRegistry:
@@ -639,13 +648,99 @@ func _update_active_waypoint(cur_pos: Vector3) -> void:
 				world_map.set_waypoint_route(true, _wp_name, _wp_pos, _wp_points, _wp_route_dist)
 
 
+func get_event_registry() -> RaceEventRegistry:
+	return _event_registry
+
+
+func get_active_event_id() -> String:
+	return _active_event_id
+
+
+func get_rival_count() -> int:
+	return _rivals.size()
+
+
+func select_race_event(event_id: String, ai_count_override: int = -1, lap_override: int = -1, difficulty_override: int = -1, warp_to_start: bool = true) -> bool:
+	if not _event_registry or not race_manager:
+		return false
+	if race_manager.is_race_active():
+		race_manager.abort_to_free_roam()
+	var ev: RaceEventDefinition = _event_registry.get_event(event_id)
+	if ev == null:
+		push_warning("[StreetCityWorld] Unknown race event id '%s'." % event_id)
+		return false
+
+	var rdef: RaceDefinition = ev.build_configured_race_definition(lap_override, ai_count_override)
+	if rdef == null:
+		return false
+
+	_active_event_id = ev.event_id
+	if streamer and streamer.has_method("prewarm_region_sync") and not rdef.region_id.is_empty():
+		streamer.prewarm_region_sync(rdef.region_id)
+
+	race_manager.switch_race_definition(rdef)
+	_spawn_ai_field(rdef, rdef.default_ai_count, difficulty_override if difficulty_override >= 0 else ev.difficulty)
+	_setup_route_guidance_visuals(rdef)
+
+	if _map_db:
+		_map_db.set_active_race_definition(rdef)
+		if minimap_hud:
+			minimap_hud.set_map_database(_map_db)
+		if world_map:
+			world_map.set_map_database(_map_db)
+
+	if race_hud:
+		var mode_txt := "%s // %d CARS" % [("PRO CIRCUIT" if ev.category == "circuit" else "STREET RACE"), _rivals.size() + 1]
+		race_hud.set_idle_preview(rdef.race_name, mode_txt)
+
+	if warp_to_start and vehicle and is_instance_valid(vehicle):
+		var start_xf: Transform3D = rdef.get_grid_slot(0)
+		if streamer and streamer.has_method("force_update_streaming"):
+			streamer.force_update_streaming(start_xf.origin)
+		vehicle.reset_motion_and_camera_at(start_xf)
+		if not vehicle.is_occupied and player:
+			player.global_position = start_xf.origin - start_xf.basis.x * 2.8 + Vector3(0.0, 1.0, 0.0)
+			player.velocity = Vector3.ZERO
+		_update_active_region(start_xf.origin)
+	if city_hud:
+		city_hud.show_notice("EVENT // %s (%d Cars)" % [rdef.race_name, _rivals.size() + 1], 3.5)
+	return true
+
+
+func _spawn_paddock_event_trigger() -> void:
+	if _paddock_trigger and is_instance_valid(_paddock_trigger):
+		return
+	_paddock_trigger = StreetInteractableScript.new()
+	_paddock_trigger.name = "CircuitPaddockTrigger"
+	_paddock_trigger.position = Vector3(128.0, 0.25, 374.0)
+	_paddock_trigger.prompt_text = "Enter Nayagarh Intl GP (8 Cars)"
+	_paddock_trigger.collision_layer = 2
+	_paddock_trigger.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var sph := SphereShape3D.new()
+	sph.radius = 4.2
+	cs.shape = sph
+	_paddock_trigger.add_child(cs)
+	_paddock_trigger.interacted.connect(func(_by: Node):
+		select_race_event("gp_international", 7, 3, 1, true)
+		if vehicle and player and not vehicle.is_occupied:
+			vehicle.enter_vehicle(player)
+	)
+	add_child(_paddock_trigger)
+
+
 func _setup_race_system() -> void:
 	if not race_manager:
 		return
-	var def := RaceDefinition.create_downtown_circuit()
+	_event_registry = RaceEventRegistry.create_default_registry()
+	var default_ev: RaceEventDefinition = _event_registry.get_default_event()
+	_active_event_id = default_ev.event_id if default_ev else "street_downtown"
+	var def: RaceDefinition = default_ev.build_configured_race_definition() if default_ev else RaceDefinition.create_downtown_circuit()
 	race_manager.setup(def, vehicle as StreetVehicle, player as StreetPlayer, streamer)
-	_spawn_ai_rival(def)
+	# Default Downtown boot keeps 1 rival for instant parity with H2-D.2/H3 tests while supporting up to 7!
+	_spawn_ai_field(def, 1, 1)
 	_setup_route_guidance_visuals(def)
+	_spawn_paddock_event_trigger()
 	race_manager.countdown_tick.connect(func(_sec: int, text_str: String):
 		if race_hud:
 			race_hud.show_countdown(text_str, 1.0 if text_str == "GO!" else 0.92)
@@ -656,12 +751,13 @@ func _setup_race_system() -> void:
 	)
 	race_manager.race_completed.connect(func(results: Dictionary):
 		if race_hud:
+			var active_def := race_manager.race_definition
 			race_hud.update_race_telemetry(
-				def.race_name,
-				def.total_laps,
-				def.total_laps,
-				def.checkpoints.size(),
-				def.checkpoints.size(),
+				active_def.race_name,
+				active_def.total_laps,
+				active_def.total_laps,
+				active_def.checkpoints.size(),
+				active_def.checkpoints.size(),
 				float(results.get("total_time", 0.0)),
 				false,
 				int(results.get("player_rank", 1)),
@@ -678,13 +774,15 @@ func _setup_race_system() -> void:
 		if _route_guidance_visuals and is_instance_valid(_route_guidance_visuals):
 			_route_guidance_visuals.set_race_visible(racing_now)
 		if race_hud and new_state == RaceManager.RaceState.IDLE:
-			race_hud.set_idle_preview(def.race_name)
+			var active_def := race_manager.race_definition
+			var cat_lbl := "PRO CIRCUIT" if active_def.event_category == "circuit" else "STREET RACE"
+			race_hud.set_idle_preview(active_def.race_name, "%s // %d CARS" % [cat_lbl, _rivals.size() + 1])
 		elif race_hud and not racing_now:
 			race_hud.hide_turn_guidance()
 			race_hud.set_wrong_way(false)
 	)
 	if race_hud:
-		race_hud.set_idle_preview(def.race_name)
+		race_hud.set_idle_preview(def.race_name, "STREET RACE // %d CARS" % (_rivals.size() + 1))
 		race_hud.restart_requested.connect(_on_restart_race_requested)
 		race_hud.free_roam_requested.connect(func():
 			if race_manager:
@@ -702,27 +800,68 @@ func _setup_route_guidance_visuals(def: RaceDefinition) -> void:
 	_route_guidance_visuals.set_race_visible(race_manager != null and race_manager.is_race_active())
 
 
-func _spawn_ai_rival(def: RaceDefinition) -> void:
-	if _rival_vehicle and is_instance_valid(_rival_vehicle):
-		_rival_vehicle.queue_free()
-	var rival := VEHICLE_SCENE.instantiate() as StreetVehicle
-	if not rival:
-		return
-	rival.name = "RivalVehicle"
-	rival.ai_controlled = true
-	rival.body_paint_color = Color(0.86, 0.22, 0.14, 1.0)
-	rival.global_transform = def.get_grid_slot(1)
-	add_child(rival)
-	rival.set_ai_controlled(true)
+func _spawn_ai_field(def: RaceDefinition, ai_count: int = 1, base_difficulty: int = 1) -> void:
+	for rv_entry: Dictionary in _rivals:
+		var old_v := rv_entry.get("vehicle") as Node
+		if old_v and is_instance_valid(old_v):
+			if old_v.get_parent() == self:
+				remove_child(old_v)
+			old_v.queue_free()
+	_rivals.clear()
+	_rival_vehicle = null
+	_rival_ai = null
+	if race_manager:
+		race_manager.clear_ai_racers()
 
-	var ai_ctrl := RaceAIController.new()
-	ai_ctrl.name = "RaceAIController"
-	rival.add_child(ai_ctrl)
-	ai_ctrl.setup(rival, def, RaceAIController.Difficulty.MEDIUM)
+	# Preserve H2-D.2 rule: AI rival(s) match class independently & NEVER read PlayerProfile selection.
+	var ai_veh_id := "vikas_street_sedan"
+	if def.event_category == "circuit":
+		# Match the player's vehicle class without touching player selection
+		if vehicle and is_instance_valid(vehicle) and vehicle.vehicle_definition:
+			match vehicle.vehicle_definition.vehicle_class:
+				VehicleDefinition.VehicleClass.TRACK:
+					ai_veh_id = "agni_track_rs"
+				VehicleDefinition.VehicleClass.SPORT:
+					ai_veh_id = "nayagarh_gt_coupe"
+				_:
+					ai_veh_id = "vikas_street_sedan"
 
-	_rival_vehicle = rival
-	_rival_ai = ai_ctrl
-	race_manager.register_ai_racer("rival_1", "Rival Racer", rival, ai_ctrl, 1)
+	var max_slots := maxi(1, def.grid_slots.size() - 1) if not def.grid_slots.is_empty() else 1
+	var spawn_n := clampi(ai_count, 1, mini(7, max_slots))
+	var roster := AIDriverProfile.create_default_roster(spawn_n, ai_veh_id, base_difficulty)
+	var base_def := VehicleCatalogScript.get_definition(ai_veh_id)
+
+	for i in range(roster.size()):
+		var prof := roster[i]
+		var slot_idx := i + 1
+		var rival: StreetVehicle = null
+		if def.event_category == "circuit" and base_def != null:
+			var sp_res := VehicleSpawnerScript.spawn_vehicle(base_def, prof.livery_color, false)
+			if bool(sp_res.get("ok", false)) and sp_res.get("vehicle") is StreetVehicle:
+				rival = sp_res.get("vehicle") as StreetVehicle
+		if rival == null:
+			rival = VEHICLE_SCENE.instantiate() as StreetVehicle
+		if not rival:
+			continue
+		rival.name = "RivalVehicle" if i == 0 else ("RivalVehicle_%d" % slot_idx)
+		rival.ai_controlled = true
+		rival.body_paint_color = Color(0.86, 0.22, 0.14, 1.0) if (i == 0 and def.event_category == "street") else prof.livery_color
+		rival.global_transform = def.get_grid_slot(slot_idx)
+		add_child(rival)
+		rival.set_ai_controlled(true)
+
+		var ai_ctrl := RaceAIController.new()
+		ai_ctrl.name = "RaceAIController"
+		rival.add_child(ai_ctrl)
+		ai_ctrl.setup(rival, def, prof.difficulty as RaceAIController.Difficulty, prof, i)
+		if vehicle:
+			ai_ctrl.set_sensing_target(vehicle)
+
+		if i == 0:
+			_rival_vehicle = rival
+			_rival_ai = ai_ctrl
+		_rivals.append({"id": prof.driver_id, "profile": prof, "vehicle": rival, "ai": ai_ctrl})
+		race_manager.register_ai_racer(prof.driver_id, prof.display_name if def.event_category == "circuit" else ("Rival Racer" if i == 0 else prof.display_name), rival, ai_ctrl, slot_idx)
 
 
 func _on_restart_race_requested() -> void:
@@ -754,14 +893,7 @@ func warp_to_district(district_id: String, is_boot: bool = false) -> void:
 	_update_active_region(spawn_c if (vehicle and vehicle.is_occupied) else spawn_p)
 
 	if vehicle and vehicle.is_occupied:
-		vehicle.global_position = spawn_c
-		vehicle.velocity = Vector3.ZERO
-		vehicle.rotation = Vector3.ZERO
-		vehicle._forward_speed = 0.0
-		vehicle._prev_forward_speed = 0.0
-		vehicle._steer_angle = 0.0
-		vehicle._yaw_rate = 0.0
-		vehicle._chase_world_yaw = 0.0
+		vehicle.reset_motion_and_camera_at(Transform3D(Basis.IDENTITY, spawn_c))
 		if streamer and streamer.has_method("force_update_streaming"):
 			streamer.force_update_streaming(spawn_c)
 	else:
@@ -778,14 +910,7 @@ func warp_to_district(district_id: String, is_boot: bool = false) -> void:
 			if p_pivot:
 				p_pivot.rotation = Vector3(-0.04, yaw, 0.0)
 		if vehicle:
-			vehicle.global_position = spawn_c
-			vehicle.velocity = Vector3.ZERO
-			vehicle.rotation = Vector3.ZERO
-			vehicle._forward_speed = 0.0
-			vehicle._prev_forward_speed = 0.0
-			vehicle._steer_angle = 0.0
-			vehicle._yaw_rate = 0.0
-			vehicle._chase_world_yaw = 0.0
+			vehicle.reset_motion_and_camera_at(Transform3D(Basis.IDENTITY, spawn_c))
 
 	if not is_boot and city_hud:
 		city_hud.show_notice("ARRIVED // %s" % String(d["name"]), 2.8)

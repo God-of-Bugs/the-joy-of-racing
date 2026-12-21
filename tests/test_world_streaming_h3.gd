@@ -262,8 +262,8 @@ func _test_synthetic_second_region_portal_map_and_cache(root: Node) -> void:
 	var world: Node = await _mount_city(root, "downtown")
 	var streamer = world.streamer
 	var reg: WorldRegionRegistry = streamer.get_region_registry()
-
-	# Add reciprocal portal on Downtown duplicate (in-memory only; never modifies region_downtown.tres).
+	reg.unregister_region("highway_south")
+	reg.unregister_region("circuit_nayagarh")
 	var dt_orig: RegionDefScript = reg.get_region("downtown")
 	var dt_mem := dt_orig.duplicate() as RegionDefScript
 	var dt_portal := WorldRegionPortal.new()
@@ -357,9 +357,9 @@ func _test_synthetic_second_region_portal_map_and_cache(root: Node) -> void:
 	_check(streamer.check_invariants().is_empty(), "Invariants remain clean after multi-region portal and eviction cycle.")
 
 	await _unmount_city(world, root)
-	# Confirm default production registry remains Downtown-only (no leaked test fixtures).
+	# Confirm default production registry contains no leaked synthetic test fixtures.
 	var fresh_reg: WorldRegionRegistry = WorldRegionRegistry.create_default_registry()
-	_check(fresh_reg.get_region_count() == 1 and fresh_reg.get_region("downtown") != null, "Default production registry stays Downtown-only.")
+	_check(fresh_reg.get_region_count() == 3 and fresh_reg.get_region("synth_east_highland") == null and fresh_reg.get_region("downtown") != null, "Default production registry stays free of synthetic test fixtures.")
 
 
 func _test_unknown_region_and_skyline_collar_boundaries(root: Node) -> void:
@@ -367,25 +367,25 @@ func _test_unknown_region_and_skyline_collar_boundaries(root: Node) -> void:
 	var streamer = world.streamer
 
 	# Inside skyline collar boundary (unregistered coords): intentionally Downtown skirt.
-	_check(streamer._resolve_region_id_for_chunk(Vector2i(3, 4)) == "downtown", "Boundary (3,4) inside collar resolves to downtown skirt.")
 	_check(streamer._resolve_region_id_for_chunk(Vector2i(-3, -4)) == "downtown", "Boundary (-3,-4) inside collar resolves to downtown skirt.")
+	_check(streamer._resolve_region_id_for_chunk(Vector2i(3, -4)) == "downtown", "Boundary (3,-4) inside collar resolves to downtown skirt.")
 
 	# Just outside skyline collar boundary (unregistered coords): empty, no Downtown ownership/gating.
-	_check(streamer._resolve_region_id_for_chunk(Vector2i(4, 0)) == "", "Unregistered (4,0) outside collar resolves to empty region.")
 	_check(streamer._resolve_region_id_for_chunk(Vector2i(-4, 0)) == "", "Unregistered (-4,0) outside collar resolves to empty region.")
-	_check(streamer._resolve_region_id_for_chunk(Vector2i(0, 5)) == "", "Unregistered (0,5) outside collar resolves to empty region.")
 	_check(streamer._resolve_region_id_for_chunk(Vector2i(0, -5)) == "", "Unregistered (0,-5) outside collar resolves to empty region.")
+	_check(streamer._resolve_region_id_for_chunk(Vector2i(-5, -5)) == "", "Unregistered (-5,-5) outside collar resolves to empty region.")
+	_check(streamer._resolve_region_id_for_chunk(Vector2i(14, 14)) == "", "Unregistered (14,14) outside collar resolves to empty region.")
 
-	# Force streaming directly at (3, 4): should spawn NayagarhSkirt_3_4 inside collar and EmptyChunk_4_4 outside collar.
-	streamer.force_update_streaming(Vector3(3.0 * 64.0, 0.0, 4.0 * 64.0))
-	var skirt_c: Node3D = streamer._loaded_chunks.get(Vector2i(3, 4))
-	var empty_c: Node3D = streamer._loaded_chunks.get(Vector2i(4, 4))
-	_check(skirt_c != null and skirt_c.name.begins_with("NayagarhSkirt_"), "Unregistered collar chunk (3,4) spawns NayagarhSkirt.")
-	_check(empty_c != null and empty_c.name.begins_with("EmptyChunk_") and empty_c.get_child_count() == 0, "Unregistered out-of-collar chunk (4,4) spawns empty node with 0 children.")
-	_check(not streamer._chunk_region_owner.has(Vector2i(4, 4)), "Empty out-of-collar chunk does not claim Downtown ownership.")
+	# Force streaming directly at (-3, -4): should spawn NayagarhSkirt_-3_-4 inside collar and EmptyChunk_-4_-4 outside collar.
+	streamer.force_update_streaming(Vector3(-3.0 * 64.0, 0.0, -4.0 * 64.0))
+	var skirt_c: Node3D = streamer._loaded_chunks.get(Vector2i(-3, -4))
+	var empty_c: Node3D = streamer._loaded_chunks.get(Vector2i(-4, -4))
+	_check(skirt_c != null and skirt_c.name.begins_with("NayagarhSkirt_"), "Unregistered collar chunk (-3,-4) spawns NayagarhSkirt.")
+	_check(empty_c != null and empty_c.name.begins_with("EmptyChunk_") and empty_c.get_child_count() == 0, "Unregistered out-of-collar chunk (-4,-4) spawns empty node with 0 children.")
+	_check(not streamer._chunk_region_owner.has(Vector2i(-4, -4)), "Empty out-of-collar chunk does not claim Downtown ownership.")
 
 	# Far unregistered position must leave Downtown cache evictable (not retained by EmptyChunk pending entries).
-	streamer.force_update_streaming(Vector3(10.0 * 64.0, 0.0, 10.0 * 64.0))
+	streamer.force_update_streaming(Vector3(-12.0 * 64.0, 0.0, -12.0 * 64.0))
 	_check(not streamer.get_region_cache_stats().has("downtown"), "Downtown cache evicts when surrounded solely by empty unregistered chunks.")
 	_check(streamer.check_invariants().is_empty(), "Invariants stay clean in unregistered void.")
 

@@ -6,6 +6,7 @@ extends RefCounted
 
 const StreetCityLayout := preload("res://game/world/street_city_layout.gd")
 const RaceDefScript := preload("res://game/race/race_definition.gd")
+const CircuitCatalogScript := preload("res://game/world/circuit/circuit_catalog.gd")
 const WorldRegionRegistry := preload("res://game/world/regions/world_region_registry.gd")
 const WorldRegionDefinition := preload("res://game/world/regions/world_region_definition.gd")
 
@@ -225,10 +226,15 @@ func build_from_registry(registry: WorldRegionRegistry, race_def: RaceDefinition
 	world_max = g_bounds.end
 
 	var all_regions := registry.get_all_regions()
+	var dt_node_ids: Array[int] = []
+	for nid_v in _node_positions:
+		dt_node_ids.append(int(nid_v))
+	var nodes_by_region: Dictionary = {"downtown": dt_node_ids}
 	for reg in all_regions:
 		if reg == null or reg.region_id == "downtown":
 			continue
 		var local_to_global := {}
+		var reg_nodes: Array[int] = []
 		for n_data: Dictionary in reg.nav_nodes:
 			var l_id := String(n_data.get("id", ""))
 			if l_id.is_empty():
@@ -240,9 +246,11 @@ func build_from_registry(registry: WorldRegionRegistry, race_def: RaceDefinition
 			_node_positions[gid] = Vector2(n_pos.x, n_pos.z)
 			_node_elevations[gid] = n_pos.y
 			local_to_global[l_id] = gid
+			reg_nodes.append(gid)
 			var pid := String(n_data.get("portal_id", ""))
 			if not pid.is_empty():
 				_portal_node_ids["%s:%s" % [reg.region_id, pid]] = gid
+		nodes_by_region[reg.region_id] = reg_nodes
 
 		for e_data: Dictionary in reg.nav_edges:
 			var la := String(e_data.get("a", ""))
@@ -259,6 +267,26 @@ func build_from_registry(registry: WorldRegionRegistry, race_def: RaceDefinition
 
 		for dz: Dictionary in reg.districts:
 			district_zones.append(dz.duplicate())
+
+		# Add lightweight track ribbon preview to map road_segments for circuit regions
+		if reg.region_id == "circuit_nayagarh":
+			var c_samples := CircuitCatalogScript.get_track_samples()
+			var cn := c_samples.size()
+			for ci in range(0, cn, 2):
+				var pa: Vector2 = c_samples[ci]["pos"]
+				var pb: Vector2 = c_samples[(ci + 2) % cn]["pos"]
+				road_segments.append({"name": "Nayagarh GP Track", "a": pa, "b": pb, "width": 15.0, "tier": "circuit", "elev_a": 0.0, "elev_b": 0.0})
+
+		# Expose region spawn POIs on the full map sidebar for seamless cross-region GPS navigation
+		for sp in reg.spawns:
+			if sp:
+				pois.append({
+					"id": "spawn_" + sp.spawn_id,
+					"name": sp.beacon_label if not sp.beacon_label.is_empty() else sp.display_name,
+					"category": "race" if reg.region_type == "circuit" else "beacon",
+					"pos": sp.car_pos,
+					"color": sp.color,
+				})
 
 		unloaded_region_outlines.append({
 			"region_id": reg.region_id,
@@ -280,7 +308,8 @@ func build_from_registry(registry: WorldRegionRegistry, race_def: RaceDefinition
 			var pk := "%s:%s" % [reg.region_id, p.portal_id]
 			if not _portal_node_ids.has(pk):
 				var p2 := Vector2(p.world_pos.x, p.world_pos.z)
-				var near_id := _find_nearest_node_in_rect(p2, reg.world_bounds_xz.grow(16.0))
+				var own_nodes: Array = nodes_by_region.get(reg.region_id, [])
+				var near_id := _find_nearest_node_in_list(p2, own_nodes) if not own_nodes.is_empty() else _find_nearest_node_in_rect(p2, reg.world_bounds_xz.grow(16.0))
 				var pid_node := _next_node_id
 				_next_node_id += 1
 				_astar.add_point(pid_node, p2)
@@ -325,6 +354,21 @@ func build_from_registry(registry: WorldRegionRegistry, race_def: RaceDefinition
 					_astar.connect_points(ga, gb, true)
 					_edges.append(Vector2i(ga, gb))
 				connected_portals[pair_key] = true
+
+
+func _find_nearest_node_in_list(pt: Vector2, ids: Array) -> int:
+	var best_id := -1
+	var best_d := INF
+	for nid_v in ids:
+		var nid := int(nid_v)
+		if not _node_positions.has(nid):
+			continue
+		var np: Vector2 = _node_positions[nid]
+		var d := pt.distance_squared_to(np)
+		if d < best_d:
+			best_d = d
+			best_id = nid
+	return best_id
 
 
 func _find_nearest_node_in_rect(pt: Vector2, bounds: Rect2) -> int:
@@ -524,6 +568,10 @@ func get_graph_edge_segments() -> Array[Array]:
 	for e in _edges:
 		out.append([_node_positions[e.x], _node_positions[e.y]])
 	return out
+
+
+func set_active_race_definition(race_def: RaceDefinition) -> void:
+	set_race_route(race_def)
 
 
 func set_race_route(race_def: RaceDefinition) -> void:

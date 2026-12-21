@@ -1,0 +1,50 @@
+[gd_resource type="Resource" script_class="WorldRegionDefinition" format=3]
+
+[ext_resource type="Script" path="res://game/world/regions/world_region_definition.gd" id="1_regdef"]
+[ext_resource type="Script" path="res://game/world/regions/world_region_portal.gd" id="2_portal"]
+[ext_resource type="Script" path="res://game/world/regions/world_region_spawn.gd" id="3_spawn"]
+[ext_resource type="Script" path="res://game/world/circuit/circuit_catalog.gd" id="4_cat"]
+
+[sub_resource type="Resource" id="Portal_to_highway"]
+script = ExtResource("2_portal")
+portal_id = "west_paddock"
+target_region_id = "highway_south"
+target_portal_id = "east_circuit"
+world_pos = Vector3(96, 0, 384)
+yaw = 1.5707964
+road_width = 24.0
+corridor_name = "GP Circuit Approach"
+
+[sub_resource type="Resource" id="Spawn_gp_paddock"]
+script = ExtResource("3_spawn")
+spawn_id = "circuit_paddock"
+display_name = "Nayagarh International GP — Paddock"
+role = "Hybrid Formula + GT Circuit"
+beacon_label = "GP CIRCUIT"
+player_pos = Vector3(128, 1.05, 376)
+car_pos = Vector3(132, 0.06, 384)
+spawn_yaw = -1.5707964
+beacon_pos = Vector3(128, 0.15, 374)
+color = Color(0.95, 0.24, 0.22, 1)
+summary = "15m wide clockwise Formula + GT Grand Prix circuit with pit lane, 8-car grid, and runoff traps."
+
+[resource]
+script = ExtResource("1_regdef")
+region_id = "circuit_nayagarh"
+display_name = "Nayagarh International GP"
+region_type = "circuit"
+chunk_rect = Rect2i(2, 3, 11, 7)
+world_bounds_xz = Rect2(96, 160, 704, 448)
+base_elevation_y = 0.0
+min_elevation_y = 0.0
+max_elevation_y = 0.0
+default_spawn_id = "circuit_paddock"
+spawns = Array[ExtResource("3_spawn")]([SubResource("Spawn_gp_paddock")])
+districts = Array[Dictionary]([{"center": Vector2(448, 405), "color": Color(0.95, 0.24, 0.22, 1), "id": "circuit_nayagarh", "label": "NAYAGARH INTL GP", "rect": Rect2(96, 160, 704, 448)}])
+road_segments = Array[Dictionary]([{"a": Vector2(96, 384), "b": Vector2(160, 384), "elev_a": 0.0, "elev_b": 0.0, "name": "GP Paddock Access", "tier": "highway", "width": 24.0}])
+nav_nodes = Array[Dictionary]([{"id": "gp_gate", "portal_id": "west_paddock", "pos": Vector3(96, 0, 384)}, {"id": "gp_paddock", "portal_id": "", "pos": Vector3(160, 0, 384)}])
+nav_edges = Array[Dictionary]([{"a": "gp_gate", "b": "gp_paddock", "tier": "highway", "width": 24.0}])
+portals = Array[ExtResource("2_portal")]([SubResource("Portal_to_highway")])
+provider_script = ExtResource("4_cat")
+streaming_radius_override = 2
+race_definition_paths = Array[String]([])

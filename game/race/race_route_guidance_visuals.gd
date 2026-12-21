@@ -88,14 +88,27 @@ static func _build_board_transform(pos: Vector3, exit_dir: Vector3, _approach_di
 
 
 static func _build_verified_corner_boards(race_def: RaceDefinition) -> Array[Dictionary]:
-	# Placements verified against DowntownRoadBuilder sidewalks (Y=0.14) and NayagarhDowntownCatalog props.
-	# Note: Turn 5 continues South via East Parallel Ave (X in [59..69]), so boards sit strictly on the East sidewalk (X=69.8, clear of trees at Z=-75/-53).
-	# Note: Turn 6 (North Cross Chicane into Vikas Marg) crosses an open 4-way street (Z in [-70, -58]),
-	# so center-road chevron boards are intentionally omitted to avoid blocking Westbound cross traffic;
-	# Turn 6 is guided by curved asphalt approach chevrons instead.
+	# 1. Data-driven corner boards exported directly by track/circuit definitions (preferred for new circuits).
+	if not race_def.corner_board_placements.is_empty():
+		var custom_out: Array[Dictionary] = []
+		for sp: Dictionary in race_def.corner_board_placements:
+			var p: Vector3 = sp.get("pos", Vector3.ZERO) as Vector3
+			var e: Vector3 = sp.get("dir", Vector3.RIGHT) as Vector3
+			var y_rot: float = float(sp.get("yaw", 0.0))
+			if e.length_squared() < 0.001:
+				e = Vector3.RIGHT
+			custom_out.append({
+				"turn": int(sp.get("turn", 0)),
+				"pos": p,
+				"dir": e.normalized(),
+				"transform": _build_board_transform(p, e, e, y_rot),
+			})
+		return custom_out
+
+	# 2. Legacy Downtown verified sidewalk placements (preserves exact H4-Nav prop clearance).
 	var out: Array[Dictionary] = []
 	if race_def.race_id != "nayagarh_downtown_circuit":
-		return out
+		return _build_procedural_corner_boards(race_def)
 
 	var specs: Array[Dictionary] = [
 		# Turn 1: South Gateway outer sidewalk (Z = 134.9, barricades at Z = 137.8), exit West (-X)
@@ -132,33 +145,86 @@ static func _build_verified_corner_boards(race_def: RaceDefinition) -> Array[Dic
 	return out
 
 
+static func _build_procedural_corner_boards(race_def: RaceDefinition) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var wps := race_def.ai_waypoints
+	var n := wps.size()
+	if n < 6:
+		return out
+	var half_w := float(race_def.track_half_width) if ("track_half_width" in race_def and race_def.track_half_width > 2.0) else 7.0
+	var offset_out := half_w + 1.8
+	var turn_num := 0
+	var last_placed_idx := -4
+	for i in range(n):
+		if i - last_placed_idx < 3:
+			continue
+		var p_prev := wps[(i - 1 + n) % n].get("pos", Vector3.ZERO) as Vector3
+		var p_cur := wps[i].get("pos", Vector3.ZERO) as Vector3
+		var p_next := wps[(i + 1) % n].get("pos", Vector3.ZERO) as Vector3
+		var d_in := p_cur - p_prev
+		var d_out := p_next - p_cur
+		d_in.y = 0.0
+		d_out.y = 0.0
+		if d_in.length_squared() < 0.01 or d_out.length_squared() < 0.01:
+			continue
+		d_in = d_in.normalized()
+		d_out = d_out.normalized()
+		var dot_v := clampf(d_in.dot(d_out), -1.0, 1.0)
+		var ang_deg := rad_to_deg(acos(dot_v))
+		if ang_deg < 24.0:
+			continue
+		# Outer edge is opposite the turn direction (cross product sign)
+		var cross_y := d_in.x * d_out.z - d_in.z * d_out.x
+		var right_in := Vector3(-d_in.z, 0.0, d_in.x)
+		var outer_dir := -right_in if cross_y > 0.0 else right_in
+		var board_pos := Vector3(p_cur.x, p_cur.y + 1.05, p_cur.z) + outer_dir * offset_out
+		turn_num += 1
+		last_placed_idx = i
+		out.append({
+			"turn": turn_num,
+			"pos": board_pos,
+			"dir": d_out,
+			"transform": _build_board_transform(board_pos, d_out, d_in, 0.0),
+		})
+	return out
+
+
 static func _build_verified_road_arrows(race_def: RaceDefinition) -> Array[Dictionary]:
-	# Flush asphalt arrows at Y = 0.018 (above lane paint at Y = 0.014) derived from ai_waypoints tangent pairs.
+	# Flush asphalt arrows derived from ai_waypoints tangent pairs.
 	var out: Array[Dictionary] = []
 	var wps := race_def.ai_waypoints
 	var n := wps.size()
 	if n < 4:
 		return out
 
-	# Curated segment samples avoiding crosswalk bars while illuminating key approaches & Turn 6 chicane.
-	var sample_segs: Array[Dictionary] = [
-		{"seg": 1, "t": 0.72}, # Vikas South approach -> Turn 1 (Z ~ 88.5)
-		{"seg": 2, "t": 0.62}, # Vikas South braking zone -> Turn 1 (Z ~ 107.9)
-		{"seg": 7, "t": 0.68}, # South Gateway West approach -> Turn 2 (X ~ -44.9)
-		{"seg": 8, "t": 0.65}, # South Gateway West entry -> Turn 2 (X ~ -55.5)
-		{"seg": 14, "t": 0.74}, # West Ave North approach -> Turn 3 (Z ~ -92.1)
-		{"seg": 15, "t": 0.45}, # West Ave North braking zone -> Turn 3 (Z ~ -109.0)
-		{"seg": 21, "t": 0.70}, # North Hub East approach -> Turn 4 (X ~ 42.0)
-		{"seg": 22, "t": 0.55}, # North Hub East entry -> Turn 4 (X ~ 53.5)
-		{"seg": 26, "t": 0.65}, # East Ave South approach -> Turn 5 (Z ~ -82.2)
-		{"seg": 27, "t": 0.42}, # East Ave South entry -> Turn 5 (Z ~ -73.9)
-		{"seg": 31, "t": 0.65}, # North Cross St -> Turn 6 chicane approach (X ~ 16.3)
-		{"seg": 32, "t": 0.45}, # Chicane entry (X ~ 5.3)
-		{"seg": 33, "t": 0.55}, # Chicane S-bend apex into Vikas South (X ~ -2.5, Z ~ -59.2)
-		{"seg": 34, "t": 0.60}, # Vikas Final Sprint exit (X ~ -4.4, Z ~ -47.6)
-		{"seg": 35, "t": 0.55}, # Vikas Final Sprint before CP8 (Z ~ -32.1)
-		{"seg": 37, "t": 0.25}, # Pre-grid lead-in to Start/Finish (Z ~ 6.0)
-	]
+	var sample_segs: Array[Dictionary] = []
+	if not race_def.road_arrow_samples.is_empty():
+		sample_segs = race_def.road_arrow_samples
+	elif race_def.race_id == "nayagarh_downtown_circuit":
+		# Curated Downtown segment samples avoiding crosswalk bars while illuminating approaches & Turn 6 chicane.
+		sample_segs = [
+			{"seg": 1, "t": 0.72}, # Vikas South approach -> Turn 1 (Z ~ 88.5)
+			{"seg": 2, "t": 0.62}, # Vikas South braking zone -> Turn 1 (Z ~ 107.9)
+			{"seg": 7, "t": 0.68}, # South Gateway West approach -> Turn 2 (X ~ -44.9)
+			{"seg": 8, "t": 0.65}, # South Gateway West entry -> Turn 2 (X ~ -55.5)
+			{"seg": 14, "t": 0.74}, # West Ave North approach -> Turn 3 (Z ~ -92.1)
+			{"seg": 15, "t": 0.45}, # West Ave North braking zone -> Turn 3 (Z ~ -109.0)
+			{"seg": 21, "t": 0.70}, # North Hub East approach -> Turn 4 (X ~ 42.0)
+			{"seg": 22, "t": 0.55}, # North Hub East entry -> Turn 4 (X ~ 53.5)
+			{"seg": 26, "t": 0.65}, # East Ave South approach -> Turn 5 (Z ~ -82.2)
+			{"seg": 27, "t": 0.42}, # East Ave South entry -> Turn 5 (Z ~ -73.9)
+			{"seg": 31, "t": 0.65}, # North Cross St -> Turn 6 chicane approach (X ~ 16.3)
+			{"seg": 32, "t": 0.45}, # Chicane entry (X ~ 5.3)
+			{"seg": 33, "t": 0.55}, # Chicane S-bend apex into Vikas South (X ~ -2.5, Z ~ -59.2)
+			{"seg": 34, "t": 0.60}, # Vikas Final Sprint exit (X ~ -4.4, Z ~ -47.6)
+			{"seg": 35, "t": 0.55}, # Vikas Final Sprint before CP8 (Z ~ -32.1)
+			{"seg": 37, "t": 0.25}, # Pre-grid lead-in to Start/Finish (Z ~ 6.0)
+		]
+	else:
+		# Generic stride placement for pro circuits and custom races (approx every ~4th waypoint).
+		var stride := maxi(2, int(roundf(float(n) / 20.0)))
+		for i in range(0, n, stride):
+			sample_segs.append({"seg": i, "t": 0.5})
 
 	for s: Dictionary in sample_segs:
 		var seg_i: int = int(s["seg"])
@@ -173,7 +239,7 @@ static func _build_verified_road_arrows(race_def: RaceDefinition) -> Array[Dicti
 			continue
 		var fwd := delta.normalized()
 		var pos := pa.lerp(pb, t)
-		pos.y = 0.018
+		pos.y = lerpf(pa.y, pb.y, t) + 0.022
 		# Mesh chevron nose points along local -Z
 		var z_axis := -fwd
 		var y_axis := Vector3.UP

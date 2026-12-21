@@ -39,6 +39,7 @@ var _player_yaw: float = 0.0
 var _rival_pos: Vector3 = Vector3.ZERO
 var _rival_yaw: float = 0.0
 var _has_rival: bool = false
+var _rivals: Array[Dictionary] = []
 var _race_active: bool = false
 var _active_cp_idx: int = -1
 var _race_finish_leg: bool = false
@@ -142,13 +143,15 @@ func update_actors(
 	rival_yaw: float = 0.0,
 	race_active: bool = false,
 	active_cp_idx: int = -1,
-	finish_leg: bool = false
+	finish_leg: bool = false,
+	rivals: Array[Dictionary] = []
 ) -> void:
 	_player_pos = player_pos
 	_player_yaw = player_yaw
 	_has_rival = has_rival
 	_rival_pos = rival_pos
 	_rival_yaw = rival_yaw
+	_rivals = rivals
 	var prev_race := _race_active
 	var prev_cp := _active_cp_idx
 	var prev_fin := _race_finish_leg
@@ -206,14 +209,15 @@ func _update_route_status(status_override: String = "") -> void:
 	var gps_text := ""
 	if _waypoint_active:
 		gps_text = "GPS (Cyan): %s (%d m)" % [_waypoint_name, int(roundf(_route_distance))]
+	var active_race_name := _map_db.race_definition.race_name if (_map_db and _map_db.race_definition) else "Active Race Circuit"
 	if _race_active:
 		var target_txt := "FINISH LINE" if _race_finish_leg else ("CP %d" % (_active_cp_idx + 1) if _active_cp_idx >= 0 else "CIRCUIT")
-		var r_txt := "ACTIVE RACE // TARGET: %s\nGreen: Active Leg | Gold: Circuit" % target_txt
+		var r_txt := "ACTIVE RACE // TARGET: %s\nGreen: Active Leg | Gold: %s" % [target_txt, active_race_name]
 		route_info_lbl.text = (r_txt + "\n" + gps_text) if not gps_text.is_empty() else r_txt
 	elif _waypoint_active:
-		route_info_lbl.text = "ACTIVE ROUTE (Cyan)\n%s\nRoad Distance: %d m\nGold: Downtown Race Circuit" % [_waypoint_name, int(roundf(_route_distance))]
+		route_info_lbl.text = "ACTIVE ROUTE (Cyan)\n%s\nRoad Distance: %d m\nGold: %s" % [_waypoint_name, int(roundf(_route_distance)), active_race_name]
 	else:
-		route_info_lbl.text = "NO ACTIVE WAYPOINT\nClick anywhere on the map or pick a landmark below.\nGold: Downtown Race Circuit"
+		route_info_lbl.text = "NO ACTIVE WAYPOINT\nClick anywhere on the map or pick a landmark below.\nGold: %s" % active_race_name
 
 
 func _get_effective_target_gate() -> int:
@@ -460,8 +464,20 @@ func _on_canvas_draw() -> void:
 		map_canvas.draw_circle(wp_sp, 8.0, Color(0.28, 0.94, 1.0, 0.95))
 		map_canvas.draw_circle(wp_sp, 3.5, Color(0.04, 0.06, 0.1, 1.0))
 
-	# 11. AI Rival Arrow (North-up orientation on full-screen map)
-	if _has_rival:
+	# 11. AI Rival Arrows (North-up orientation on full-screen map; supports full multi-AI field)
+	if not _rivals.is_empty():
+		for rv: Dictionary in _rivals:
+			if bool(rv.get("dnf", false)):
+				continue
+			var r_p3: Vector3 = rv.get("pos", Vector3.ZERO) as Vector3
+			var r_y: float = float(rv.get("yaw", 0.0))
+			var r_col: Color = rv.get("color", Color(0.96, 0.28, 0.20, 1.0)) as Color
+			var rp := world_to_screen(Vector2(r_p3.x, r_p3.z))
+			var rfwd := Vector2(-sin(r_y), -cos(r_y)).normalized()
+			var rside := Vector2(-rfwd.y, rfwd.x)
+			var rtri := PackedVector2Array([rp + rfwd * 7.6, rp - rfwd * 4.8 + rside * 4.6, rp - rfwd * 4.8 - rside * 4.6])
+			map_canvas.draw_colored_polygon(rtri, r_col)
+	elif _has_rival:
 		var rp := world_to_screen(Vector2(_rival_pos.x, _rival_pos.z))
 		var rfwd := Vector2(-sin(_rival_yaw), -cos(_rival_yaw)).normalized()
 		var rside := Vector2(-rfwd.y, rfwd.x)
