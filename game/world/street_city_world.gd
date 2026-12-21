@@ -56,6 +56,10 @@ var _rivals: Array[Dictionary] = []
 var _event_registry: RaceEventRegistry = null
 var _active_event_id: String = RaceEventRegistry.DEFAULT_EVENT_ID
 var _paddock_trigger: StreetInteractable = null
+var _paddock_prompt_shown: bool = false
+const PADDOCK_EVENT_POS := Vector3(132.0, 0.0, 384.0)
+const PADDOCK_DRIVE_PROMPT_RADIUS := 16.0
+const PADDOCK_MAX_LAUNCH_SPEED := 6.0
 var _route_guidance_visuals: RaceRouteGuidanceVisuals = null
 var _map_db: WorldMapDatabase = null
 var _region_registry: WorldRegionRegistry = null
@@ -425,6 +429,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if get_tree().paused:
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F:
+		if try_activate_paddock_event():
+			get_viewport().set_input_as_handled()
+			return
 	if event.is_action_pressed("cycle_beacon"):
 		_active_beacon_idx = (_active_beacon_idx + 1) % StreetCityLayout.BEACON_ORDER.size()
 		var target_id: String = StreetCityLayout.BEACON_ORDER[_active_beacon_idx]
@@ -525,6 +533,25 @@ func _process(_delta: float) -> void:
 		if race_hud:
 			race_hud.hide_turn_guidance()
 			race_hud.set_wrong_way(false)
+
+	if _paddock_trigger and is_instance_valid(_paddock_trigger) and (not race_manager or not race_manager.is_race_active()) and not _garage_open:
+		var p_dist := pos.distance_to(PADDOCK_EVENT_POS)
+		var in_car_now := (vehicle != null and vehicle.is_occupied)
+		if p_dist <= PADDOCK_DRIVE_PROMPT_RADIUS:
+			if not _paddock_prompt_shown:
+				_paddock_prompt_shown = true
+				if city_hud:
+					city_hud.show_notice(
+						"GP CIRCUIT // Press [F] to Launch 8-Car Race (or Drive East onto Track)" if in_car_now else "GP CIRCUIT // Press [E] or [F] to Launch 8-Car Race",
+						4.0
+					)
+			if race_hud and race_manager and race_manager.state == RaceManager.RaceState.IDLE and _active_event_id == "street_downtown":
+				race_hud.set_idle_preview("Nayagarh International GP", "PRESS [F] AT GATE  //  8 CARS")
+		elif _paddock_prompt_shown:
+			_paddock_prompt_shown = false
+			if race_hud and race_manager and race_manager.state == RaceManager.RaceState.IDLE and _active_event_id == "street_downtown":
+				var active_def := race_manager.race_definition
+				race_hud.set_idle_preview(active_def.race_name, "STREET RACE // %d CARS" % (_rivals.size() + 1))
 
 	var has_rival := (_rival_vehicle != null and is_instance_valid(_rival_vehicle))
 	var rival_pos := _rival_vehicle.global_position if has_rival else Vector3.ZERO
@@ -707,20 +734,84 @@ func select_race_event(event_id: String, ai_count_override: int = -1, lap_overri
 	return true
 
 
+func try_activate_paddock_event() -> bool:
+	if _garage_open or (race_manager and race_manager.is_race_active()):
+		return false
+	var cur_pos := vehicle.global_position if (vehicle and vehicle.is_occupied) else (player.global_position if player else Vector3.ZERO)
+	if cur_pos.distance_to(PADDOCK_EVENT_POS) > PADDOCK_DRIVE_PROMPT_RADIUS:
+		return false
+	# Prevent accidental activation while blasting past at high speed.
+	if vehicle and vehicle.is_occupied and absf(vehicle.get_forward_speed()) > PADDOCK_MAX_LAUNCH_SPEED:
+		if city_hud:
+			city_hud.show_notice("GP CIRCUIT // Slow down (<= 22 km/h) to enter race grid", 2.2)
+		return false
+	var ok := select_race_event("gp_international", 7, 3, 1, true)
+	if ok and vehicle and player and not vehicle.is_occupied:
+		vehicle.enter_vehicle(player)
+	return ok
+
+
 func _spawn_paddock_event_trigger() -> void:
 	if _paddock_trigger and is_instance_valid(_paddock_trigger):
 		return
 	_paddock_trigger = StreetInteractableScript.new()
 	_paddock_trigger.name = "CircuitPaddockTrigger"
-	_paddock_trigger.position = Vector3(128.0, 0.25, 374.0)
+	_paddock_trigger.position = PADDOCK_EVENT_POS
 	_paddock_trigger.prompt_text = "Enter Nayagarh Intl GP (8 Cars)"
 	_paddock_trigger.collision_layer = 2
 	_paddock_trigger.collision_mask = 0
 	var cs := CollisionShape3D.new()
 	var sph := SphereShape3D.new()
-	sph.radius = 4.2
+	sph.radius = 6.5
 	cs.shape = sph
 	_paddock_trigger.add_child(cs)
+
+	# Visible illuminated Race Registration Zone (ground ring + dual side pylons + overhead Label3D)
+	var pad_mat := StandardMaterial3D.new()
+	pad_mat.albedo_color = Color(0.95, 0.24, 0.16, 0.42)
+	pad_mat.emission_enabled = true
+	pad_mat.emission = Color(0.98, 0.30, 0.16)
+	pad_mat.emission_energy_multiplier = 1.6
+	pad_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pad_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	var pad_mi := MeshInstance3D.new()
+	pad_mi.name = "EventGroundPad"
+	var pad_cyl := CylinderMesh.new()
+	pad_cyl.top_radius = 6.2
+	pad_cyl.bottom_radius = 6.2
+	pad_cyl.height = 0.05
+	pad_cyl.material = pad_mat
+	pad_mi.mesh = pad_cyl
+	pad_mi.position = Vector3(0.0, 0.04, 0.0)
+	_paddock_trigger.add_child(pad_mi)
+
+	var pylon_mat := StandardMaterial3D.new()
+	pylon_mat.albedo_color = Color(0.98, 0.72, 0.16, 1.0)
+	pylon_mat.emission_enabled = true
+	pylon_mat.emission = Color(0.98, 0.62, 0.12)
+	pylon_mat.emission_energy_multiplier = 2.0
+	for side_z in [-9.8, 9.8]:
+		var py := MeshInstance3D.new()
+		py.name = "EventPylon_L" if side_z < 0.0 else "EventPylon_R"
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.65, 4.2, 0.65)
+		bm.material = pylon_mat
+		py.mesh = bm
+		py.position = Vector3(0.0, 2.1, side_z)
+		_paddock_trigger.add_child(py)
+
+	var sign_lbl := Label3D.new()
+	sign_lbl.name = "EventBannerLabel"
+	sign_lbl.text = "GP RACE START  //  [F] IN CAR  |  [E] ON FOOT"
+	sign_lbl.font_size = 42
+	sign_lbl.outline_size = 8
+	sign_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign_lbl.modulate = Color(1.0, 0.92, 0.56, 1.0)
+	sign_lbl.position = Vector3(0.0, 5.2, 0.0)
+	sign_lbl.visibility_range_end = 220.0
+	_paddock_trigger.add_child(sign_lbl)
+
 	_paddock_trigger.interacted.connect(func(_by: Node):
 		select_race_event("gp_international", 7, 3, 1, true)
 		if vehicle and player and not vehicle.is_occupied:

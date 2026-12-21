@@ -25,6 +25,10 @@ const PIT_ENTRY_GAP_X1 := 290.0
 const PIT_EXIT_GAP_X0 := 580.0
 const PIT_EXIT_GAP_X1 := 620.0
 const PADDOCK_SPAWN_POS := Vector3(132.0, 0.05, 384.0)
+const PADDOCK_ENTRY_Z := 384.0
+const PADDOCK_ENTRY_GAP_Z0 := 373.0
+const PADDOCK_ENTRY_GAP_Z1 := 395.0
+const PADDOCK_ENTRY_MAX_X := 215.0
 
 const MAT_ASPHALT := "res://game/world/downtown/assets/materials/mat_asphalt_avenue.tres"
 
@@ -194,6 +198,10 @@ static func _in_pit_gap(pt: Vector2) -> bool:
 	return (pt.x >= PIT_ENTRY_GAP_X0 and pt.x <= PIT_ENTRY_GAP_X1) or (pt.x >= PIT_EXIT_GAP_X0 and pt.x <= PIT_EXIT_GAP_X1)
 
 
+static func _in_paddock_gap(pt: Vector2) -> bool:
+	return pt.x <= PADDOCK_ENTRY_MAX_X and pt.y >= PADDOCK_ENTRY_GAP_Z0 and pt.y <= PADDOCK_ENTRY_GAP_Z1
+
+
 static func populate_chunk(chunk: Node3D, coords: Vector2i, scenes: Dictionary) -> void:
 	var cx := float(coords.x) * CHUNK_SIZE
 	var cz := float(coords.y) * CHUNK_SIZE
@@ -266,10 +274,12 @@ static func populate_chunk(chunk: Node3D, coords: Vector2i, scenes: Dictionary) 
 				var ko: float = side * (TRACK_HALF_WIDTH + KERB_WIDTH)
 				_quad(k_st, l0 + vr0 * minf(ki, ko) + Vector3(0, 0.032, 0), l0 + vr0 * maxf(ki, ko) + Vector3(0, 0.032, 0), l1 + vr1 * maxf(ki, ko) + Vector3(0, 0.032, 0), l1 + vr1 * minf(ki, ko) + Vector3(0, 0.032, 0), Vector3.UP, 1.0)
 
-		# 5. Outer concrete/steel safety barriers (leave right/inside pit gaps open on main straight!)
+		# 5. Outer concrete/steel safety barriers (leave pit gaps on main straight & paddock entry gap at T8!)
 		for side: float in [-1.0, 1.0]:
 			var is_inside_pit_edge: bool = (side > 0.0 and absf(mid.y - MAIN_STRAIGHT_Z) < 16.0 and mid.x >= PIT_LANE_X0 - 15.0 and mid.x <= PIT_LANE_X1 + 15.0)
 			if is_inside_pit_edge and _in_pit_gap(mid):
+				continue
+			if side < 0.0 and _in_paddock_gap(mid):
 				continue
 			var b_dist: float = (TRACK_HALF_WIDTH + 3.2) if is_inside_pit_edge else RUNOFF_HALF_WIDTH
 			has_bar = true
@@ -364,13 +374,13 @@ static func _populate_venue_features(chunk: Node3D, rect: Rect2, cx: float, cz: 
 	if asph_mat == null:
 		asph_mat = _make_mat(Color(0.15, 0.16, 0.18, 1.0), 0.88)
 
-	# 1. Paddock Access Road from Highway East Gate (96, 384) -> Paddock Plaza (165, 384)
+	# 1. Paddock Access Road from Highway East Gate (96, 384) -> Paddock Plaza (160, 384) -> GP Track Entrance (208, 384)
 	if rect.has_point(Vector2(128.0, 384.0)):
 		_add_box(chunk, "PaddockAccessRoad", Vector3(64.0, 0.20, 24.0), Vector3(128.0 - cx, -0.10, 384.0 - cz), asph_mat, true, 260.0)
-		var p_mat := _make_mat(Color(0.08, 0.10, 0.14, 1.0), 0.55)
+		var p_mat := _get_shared_mat("paddock_steel", Color(0.08, 0.10, 0.14, 1.0), 0.55)
 		_add_box(chunk, "PaddockArchL", Vector3(0.6, 7.2, 0.6), Vector3(114.0 - cx, 3.6, 371.5 - cz), p_mat, true)
 		_add_box(chunk, "PaddockArchR", Vector3(0.6, 7.2, 0.6), Vector3(114.0 - cx, 3.6, 396.5 - cz), p_mat, true)
-		_add_box(chunk, "PaddockArchTop", Vector3(1.0, 1.5, 26.0), Vector3(114.0 - cx, 7.4, 384.0 - cz), _make_mat(Color(0.84, 0.16, 0.12, 1.0), 0.4), false)
+		_add_box(chunk, "PaddockArchTop", Vector3(1.0, 1.5, 26.0), Vector3(114.0 - cx, 7.4, 384.0 - cz), _get_shared_mat("paddock_red", Color(0.84, 0.16, 0.12, 1.0), 0.4), false)
 		var lbl := Label3D.new()
 		lbl.text = "NAYAGARH INTL GP CIRCUIT"
 		lbl.font_size = 54
@@ -378,6 +388,31 @@ static func _populate_venue_features(chunk: Node3D, rect: Rect2, cx: float, cz: 
 		lbl.position = Vector3(113.4 - cx, 7.4, 384.0 - cz)
 		lbl.rotation.y = -PI * 0.5
 		chunk.add_child(lbl)
+		# Lane stripes continuing seamlessly into the GP Track Entrance Apron
+		var white_p := _get_shared_mat("paddock_white", Color(0.95, 0.96, 0.98, 1.0), 0.6, 0.0, true)
+		var yellow_p := _get_shared_mat("paddock_yellow", Color(0.95, 0.76, 0.18, 1.0), 0.6, 0.0, true)
+		for lx in [104.0, 118.0, 132.0, 146.0]:
+			_add_box(chunk, "PaddockDash", Vector3(5.5, 0.02, 0.18), Vector3(lx - cx, 0.022, 384.0 - cz), white_p, false, 180.0)
+		_add_box(chunk, "PaddockEdgeN", Vector3(64.0, 0.02, 0.20), Vector3(128.0 - cx, 0.022, 373.5 - cz), yellow_p, false, 180.0)
+		_add_box(chunk, "PaddockEdgeS", Vector3(64.0, 0.02, 0.20), Vector3(128.0 - cx, 0.022, 394.5 - cz), yellow_p, false, 180.0)
+
+	# 1b. Continuous drivable Paddock Entrance Apron bridging X=160 -> GP Circuit T8 (X=208, Z=384)
+	if rect.has_point(Vector2(184.0, 384.0)):
+		_add_box(chunk, "PaddockTrackConnector", Vector3(48.0, 0.20, 20.0), Vector3(184.0 - cx, -0.096, 384.0 - cz), asph_mat, true, 260.0)
+		var bar_mat := _get_shared_mat("barrier", Color(0.76, 0.78, 0.82, 1.0), 0.72)
+		_add_box(chunk, "ConnectorWallN", Vector3(31.0, 1.15, 0.7), Vector3(175.5 - cx, 0.575, 373.65 - cz), bar_mat, true, 220.0)
+		_add_box(chunk, "ConnectorWallS", Vector3(31.0, 1.15, 0.7), Vector3(175.5 - cx, 0.575, 394.35 - cz), bar_mat, true, 220.0)
+		var white_c := _get_shared_mat("paddock_white", Color(0.95, 0.96, 0.98, 1.0), 0.6, 0.0, true)
+		for cx_d in [168.0, 180.0, 192.0]:
+			_add_box(chunk, "ConnectorDash", Vector3(5.5, 0.02, 0.18), Vector3(cx_d - cx, 0.026, 384.0 - cz), white_c, false, 180.0)
+		var entry_lbl := Label3D.new()
+		entry_lbl.text = "TRACK ACCESS  >>>  GP CIRCUIT"
+		entry_lbl.font_size = 38
+		entry_lbl.outline_size = 5
+		entry_lbl.modulate = Color(0.98, 0.86, 0.28, 1.0)
+		entry_lbl.position = Vector3(168.0 - cx, 3.2, 373.6 - cz)
+		entry_lbl.rotation.y = PI
+		chunk.add_child(entry_lbl)
 
 	# 2. Dedicated Pit Lane (Z = 262.0, X in [255..615], 8.0m wide) + Pit Wall + Pit Garages
 	for px in [288.0, 352.0, 416.0, 480.0, 544.0, 608.0]:

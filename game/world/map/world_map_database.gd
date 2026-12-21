@@ -268,14 +268,68 @@ func build_from_registry(registry: WorldRegionRegistry, race_def: RaceDefinition
 		for dz: Dictionary in reg.districts:
 			district_zones.append(dz.duplicate())
 
-		# Add lightweight track ribbon preview to map road_segments for circuit regions
+		# Add real drivable AStar2D nodes, edges, pit lane, and track ribbons for circuit regions
 		if reg.region_id == "circuit_nayagarh":
 			var c_samples := CircuitCatalogScript.get_track_samples()
 			var cn := c_samples.size()
+			var circ_node_ids: Array[int] = []
 			for ci in range(0, cn, 2):
 				var pa: Vector2 = c_samples[ci]["pos"]
 				var pb: Vector2 = c_samples[(ci + 2) % cn]["pos"]
 				road_segments.append({"name": "Nayagarh GP Track", "a": pa, "b": pb, "width": 15.0, "tier": "circuit", "elev_a": 0.0, "elev_b": 0.0})
+				var cid := _next_node_id
+				_next_node_id += 1
+				_astar.add_point(cid, pa)
+				_node_positions[cid] = pa
+				_node_elevations[cid] = 0.0
+				circ_node_ids.append(cid)
+				nodes_by_region[reg.region_id].append(cid)
+			for ki in range(circ_node_ids.size()):
+				var ga: int = circ_node_ids[ki]
+				var gb: int = circ_node_ids[(ki + 1) % circ_node_ids.size()]
+				if ga != gb and not _astar.are_points_connected(ga, gb):
+					_astar.connect_points(ga, gb, true)
+					_edges.append(Vector2i(ga, gb))
+			# Connect gp_track_entry (204, 380) to the nearest real GP track loop node!
+			if local_to_global.has("gp_track_entry") and not circ_node_ids.is_empty():
+				var entry_gid: int = local_to_global["gp_track_entry"]
+				var entry_pt: Vector2 = _node_positions[entry_gid]
+				var near_circ := _find_nearest_node_in_list(entry_pt, circ_node_ids)
+				if near_circ >= 0 and near_circ != entry_gid and not _astar.are_points_connected(entry_gid, near_circ):
+					_astar.connect_points(entry_gid, near_circ, true)
+					_edges.append(Vector2i(entry_gid, near_circ))
+			# Add real Pit Lane nodes & edges connected at Pit Entry (260,262) and Pit Exit (605,262)
+			var pit_pts: Array[Vector2] = [Vector2(260.0, 262.0), Vector2(435.0, 262.0), Vector2(605.0, 262.0)]
+			var pit_ids: Array[int] = []
+			for pp in pit_pts:
+				var pid_pit := _next_node_id
+				_next_node_id += 1
+				_astar.add_point(pid_pit, pp)
+				_node_positions[pid_pit] = pp
+				_node_elevations[pid_pit] = 0.0
+				pit_ids.append(pid_pit)
+				nodes_by_region[reg.region_id].append(pid_pit)
+			for pi in range(pit_ids.size() - 1):
+				_astar.connect_points(pit_ids[pi], pit_ids[pi + 1], true)
+				_edges.append(Vector2i(pit_ids[pi], pit_ids[pi + 1]))
+				road_segments.append({"name": "GP Pit Lane", "a": pit_pts[pi], "b": pit_pts[pi + 1], "width": 8.0, "tier": "street", "elev_a": 0.0, "elev_b": 0.0})
+			var pe_near := _find_nearest_node_in_list(Vector2(260.0, 240.0), circ_node_ids)
+			var px_near := _find_nearest_node_in_list(Vector2(605.0, 240.0), circ_node_ids)
+			if pe_near >= 0:
+				_astar.connect_points(pit_ids[0], pe_near, true)
+				_edges.append(Vector2i(pit_ids[0], pe_near))
+			if px_near >= 0:
+				_astar.connect_points(pit_ids[2], px_near, true)
+				_edges.append(Vector2i(pit_ids[2], px_near))
+			# Expose real GP Start Grid POI directly on the main straight
+			var gp_def_poi := CircuitCatalogScript.create_gp_race_definition()
+			pois.append({
+				"id": "gp_start_grid",
+				"name": "GP START GRID",
+				"category": "race",
+				"pos": gp_def_poi.get_grid_slot(0).origin,
+				"color": Color(0.98, 0.34, 0.24, 1.0),
+			})
 
 		# Expose region spawn POIs on the full map sidebar for seamless cross-region GPS navigation
 		for sp in reg.spawns:
@@ -319,6 +373,12 @@ func build_from_registry(registry: WorldRegionRegistry, race_def: RaceDefinition
 				if near_id >= 0 and not _astar.are_points_connected(near_id, pid_node):
 					_astar.connect_points(near_id, pid_node, true)
 					_edges.append(Vector2i(near_id, pid_node))
+				# Downtown South Gateway (0, 2) spans BOTH Vikas Marg carriageways: connect East carriageway (4.5, 128) too!
+				if reg.region_id == "downtown" and p.portal_id == "south_expressway":
+					var east_id := _find_nearest_node_in_list(Vector2(4.5, 128.0), own_nodes)
+					if east_id >= 0 and east_id != pid_node and not _astar.are_points_connected(east_id, pid_node):
+						_astar.connect_points(east_id, pid_node, true)
+						_edges.append(Vector2i(east_id, pid_node))
 
 	portal_validation_errors = registry.validate_all_portals()
 	var connected_portals := {}
@@ -461,10 +521,18 @@ func compute_route(from_world: Vector3, to_world: Vector3) -> Dictionary:
 
 	var start_snap := snap_to_nearest_road_point(from_world)
 	var end_snap := snap_to_nearest_road_point(to_world)
+	const MAX_SNAP_DIST_M := 28.0
 	var start_edge: Vector2i = start_snap["edge"]
 	var end_edge: Vector2i = end_snap["edge"]
 	if start_edge.x == -1 or end_edge.x == -1:
 		return {"reachable": false, "reason": "No drivable road graph", "points": PackedVector2Array(), "distance": 0.0}
+	if float(end_snap["distance"]) > MAX_SNAP_DIST_M:
+		return {
+			"reachable": false,
+			"reason": "Destination is %.0fm off any drivable road" % float(end_snap["distance"]),
+			"points": PackedVector2Array(),
+			"distance": 0.0,
+		}
 
 	var start_pt: Vector2 = start_snap["point"]
 	var end_pt: Vector2 = end_snap["point"]

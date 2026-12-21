@@ -35,6 +35,7 @@ func run(root: Node) -> Dictionary:
 	_test_gp_circuit_geometry_pit_lane_and_grid()
 	await _test_open_south_gateway_and_high_speed_lookahead(root)
 	await _test_all_three_vehicles_on_gp_circuit(root)
+	await _test_h41_end_to_end_connectivity_and_event_access(root)
 
 	StreetInputScript.clear_all_virtual_sources()
 	_cleanup_temp_profile()
@@ -225,3 +226,94 @@ func _test_all_three_vehicles_on_gp_circuit(root: Node) -> void:
 		_check(world.get_rival_count() == 3, "AI field spawns independently alongside '%s'." % vid)
 
 		await _unmount_city(world, root)
+
+
+func _test_h41_end_to_end_connectivity_and_event_access(root: Node) -> void:
+	# 1. Graph connectivity: Downtown -> South Gateway (both West & East) -> NH-48 -> Paddock -> Circuit -> Grid + Unreachable check
+	var reg: WorldRegionRegistry = WorldRegionRegistry.create_default_registry()
+	var db := WorldMapDatabaseScript.new()
+	db.build_from_registry(reg)
+	var gp_def := CircuitCatalogScript.create_gp_race_definition()
+
+	var route_grid := db.compute_route(Vector3(0.0, 0.0, 0.0), gp_def.get_grid_slot(0).origin)
+	var grid_pts: PackedVector2Array = route_grid.get("points", PackedVector2Array())
+	var grid_end := grid_pts[grid_pts.size() - 1] if not grid_pts.is_empty() else Vector2(-999, -999)
+	var grid_gap := grid_end.distance_to(Vector2(gp_def.get_grid_slot(0).origin.x, gp_def.get_grid_slot(0).origin.z))
+	_check(bool(route_grid.get("reachable", false)), "H4.1: GPS route reachable from Downtown to GP Start Grid.")
+	_check(float(route_grid.get("distance", 0.0)) > 800.0, "H4.1: Downtown->GP Grid route follows full drivable road+track (%.1fm)." % float(route_grid.get("distance", 0.0)))
+	_check(grid_gap <= 15.0, "H4.1: Downtown->GP Grid route ends at actual grid (gap=%.1fm)." % grid_gap)
+
+	# East carriageway (4.5, 128) has real edge to South Gateway portal
+	var route_east := db.compute_route(Vector3(4.5, 0.0, 120.0), Vector3(0.0, 0.0, 200.0))
+	_check(bool(route_east.get("reachable", false)) and float(route_east.get("distance", 0.0)) < 120.0, "H4.1: Downtown East carriageway connects directly to South Gateway/NH-48.")
+
+	# Unreachable off-road destinations MUST return reachable=false (never silently snap across empty space!)
+	var route_infield := db.compute_route(Vector3(0.0, 0.0, 0.0), Vector3(450.0, 0.0, 420.0))
+	_check(not bool(route_infield.get("reachable", false)), "H4.1: Deep off-road infield destination returns reachable=false.")
+	_check((route_infield.get("points", PackedVector2Array()) as PackedVector2Array).is_empty(), "H4.1: Unreachable route returns empty polyline.")
+
+	# GP POIs match real visible entrance (132, 384) and real grid slot
+	var found_paddock_poi := false
+	var found_grid_poi := false
+	for poi: Dictionary in db.pois:
+		if String(poi.get("id", "")) == "spawn_circuit_paddock":
+			found_paddock_poi = true
+			var p: Vector3 = poi["pos"]
+			_check(p.distance_to(Vector3(132.0, 0.06, 384.0)) < 1.0, "H4.1: GP CIRCUIT POI aligns with visible entrance gate.")
+		elif String(poi.get("id", "")) == "gp_start_grid":
+			found_grid_poi = true
+			var gp: Vector3 = poi["pos"]
+			_check(gp.distance_to(gp_def.get_grid_slot(0).origin) < 1.0, "H4.1: GP START GRID POI matches grid slot 0.")
+	_check(found_paddock_poi and found_grid_poi, "H4.1: Both GP CIRCUIT and GP START GRID POIs exposed.")
+
+	# 2. Live world: physical raycast clearance Paddock -> GP Track + visible trigger + real driving + normal event launch
+	var world: Node = await _mount_city(root, "downtown")
+	var streamer = world.streamer
+	streamer.force_update_streaming(Vector3(184.0, 0.0, 384.0))
+	await root.get_tree().physics_frame
+	await root.get_tree().physics_frame
+
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	var q_entry := PhysicsRayQueryParameters3D.create(Vector3(140.0, 0.75, 384.0), Vector3(204.0, 0.75, 384.0))
+	q_entry.collision_mask = 1
+	var hit_entry := space.intersect_ray(q_entry)
+	_check(hit_entry.is_empty(), "H4.1: Paddock -> GP Circuit entrance corridor is completely clear of barriers.")
+
+	# Visible discoverable trigger at (132, 0, 384)
+	var trig: Node3D = world.get_node_or_null("CircuitPaddockTrigger")
+	_check(trig != null and trig.global_position.distance_to(Vector3(132.0, 0.0, 384.0)) < 0.5, "H4.1: CircuitPaddockTrigger aligned with paddock road center.")
+	_check(trig != null and trig.get_node_or_null("EventGroundPad") != null and trig.get_node_or_null("EventBannerLabel") != null, "H4.1: GP entrance has visible ground pad and banner sign.")
+
+	# Real player-controlled vehicle drives from Paddock (140, 384) directly onto GP track surface (X >= 196)!
+	var veh: StreetVehicle = world.vehicle
+	veh.enter_vehicle(world.player)
+	await root.get_tree().physics_frame
+	veh.reset_motion_and_camera_at(Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(140.0, 0.08, 384.0)))
+	streamer.force_update_streaming(Vector3(140.0, 0.0, 384.0))
+	for _s in range(4):
+		await root.get_tree().physics_frame
+	Input.action_press("move_forward", 1.0)
+	var min_y := 999.0
+	for _i in range(240):
+		await root.get_tree().physics_frame
+		min_y = minf(min_y, veh.global_position.y)
+		if veh.global_position.x >= 198.0:
+			break
+	Input.action_release("move_forward")
+	_check(veh.global_position.x >= 198.0, "H4.1: Real player car drives continuously onto GP Circuit (end X=%.1f >= 198)." % veh.global_position.x)
+	_check(veh.get_forward_speed() > 18.0, "H4.1: Real player car retains racing speed across entrance onto GP track (spd=%.1f m/s)." % veh.get_forward_speed())
+	_check(min_y >= -0.04, "H4.1: No grass/void drop between Paddock and GP Circuit (min_y=%.3f)." % min_y)
+
+	# High-speed pass-through safety: reject event activation when moving > 6 m/s
+	veh.reset_motion_and_camera_at(Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(132.0, 0.08, 384.0)))
+	veh._forward_speed = 18.0
+	_check(not world.try_activate_paddock_event(), "H4.1: High-speed pass-through does not accidentally trigger GP event.")
+
+	# Stopped/slow player at paddock gate launches gp_international (8 cars, countdown ready!)
+	veh._forward_speed = 0.0
+	_check(world.try_activate_paddock_event(), "H4.1: Stopped player at visible GP gate launches gp_international.")
+	_check(world.get_active_event_id() == "gp_international" and world.get_rival_count() == 7, "H4.1: GP event spawns 7 independent AI rivals (8 total cars).")
+	_check(world.race_manager.start_race(), "H4.1: Player can immediately start 8-car GP race countdown.")
+	world.race_manager.abort_to_free_roam()
+
+	await _unmount_city(world, root)
