@@ -12,6 +12,7 @@ const TestWorldRegionRegistryH3 := preload("res://tests/test_world_region_regist
 const TestWorldStreamingH3 := preload("res://tests/test_world_streaming_h3.gd")
 const TestMultiAIRacingH4 := preload("res://tests/test_multi_ai_racing_h4.gd")
 const TestHighwayCircuitH4 := preload("res://tests/test_highway_circuit_h4.gd")
+const TestTrafficH5 := preload("res://tests/test_traffic_h5.gd")
 
 
 func _initialize() -> void:
@@ -31,6 +32,7 @@ func _run_all() -> void:
 		TestWorldStreamingH3.new(),
 		TestMultiAIRacingH4.new(),
 		TestHighwayCircuitH4.new(),
+		TestTrafficH5.new(),
 	]
 
 	var total_passed := 0

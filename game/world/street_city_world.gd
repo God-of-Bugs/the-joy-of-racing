@@ -29,6 +29,7 @@ const RaceHUD := preload("res://game/ui/race_hud.gd")
 const WorldMapDatabase := preload("res://game/world/map/world_map_database.gd")
 const MinimapHUD := preload("res://game/ui/minimap_hud.gd")
 const WorldMapOverlay := preload("res://game/ui/world_map_overlay.gd")
+const TrafficManagerScript := preload("res://game/traffic/traffic_manager.gd")
 const VEHICLE_SCENE := preload("res://game/vehicles/street_vehicle.tscn")
 
 signal return_to_menu_requested
@@ -81,6 +82,7 @@ var _garage_suspended_layers: Array[CanvasLayer] = []
 var _garage_prev_pause_process_mode: Node.ProcessMode = Node.PROCESS_MODE_ALWAYS
 var _garage_prev_map_process_mode: Node.ProcessMode = Node.PROCESS_MODE_ALWAYS
 var _garage_reopen_cooldown_until_ms: int = 0
+var traffic_manager: TrafficManagerScript = null
 
 
 func set_initial_district(district_id: String) -> void:
@@ -105,6 +107,7 @@ func _ready() -> void:
 	_spawn_district_beacons()
 	_spawn_showroom_entrance()
 	_setup_race_system()
+	_setup_traffic_system()
 	_setup_navigation_map()
 
 	if not Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
@@ -216,7 +219,18 @@ func spawn_player_vehicle(
 		vehicle.notice_requested.connect(_on_vehicle_notice_requested)
 	if race_manager and not race_manager._racers.is_empty():
 		race_manager.update_player_vehicle(vehicle)
+	if traffic_manager and is_instance_valid(traffic_manager):
+		traffic_manager.update_player_vehicle(vehicle)
 	return true
+
+
+func _setup_traffic_system() -> void:
+	if traffic_manager and is_instance_valid(traffic_manager):
+		return
+	traffic_manager = TrafficManagerScript.new()
+	traffic_manager.name = "TrafficManager"
+	add_child(traffic_manager)
+	traffic_manager.setup(streamer, lighting, race_manager, player, vehicle)
 
 
 func _on_vehicle_notice_requested(msg: String) -> void:
@@ -354,6 +368,8 @@ func _suspend_world_for_garage() -> void:
 	if world_map:
 		_garage_prev_map_process_mode = world_map.process_mode
 		world_map.process_mode = Node.PROCESS_MODE_DISABLED
+	if traffic_manager and is_instance_valid(traffic_manager):
+		traffic_manager.set_ui_suspended(true)
 
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -371,6 +387,8 @@ func _restore_world_from_garage() -> void:
 		pause_menu.process_mode = _garage_prev_pause_process_mode
 	if world_map and is_instance_valid(world_map):
 		world_map.process_mode = _garage_prev_map_process_mode
+	if traffic_manager and is_instance_valid(traffic_manager):
+		traffic_manager.set_ui_suspended(false)
 
 	if player and is_instance_valid(player):
 		if "_last_interact_time" in player:
@@ -965,6 +983,8 @@ func _on_restart_race_requested() -> void:
 func _on_pause_toggled(is_paused: bool) -> void:
 	if race_manager:
 		race_manager.notify_pause_changed(is_paused)
+	if traffic_manager and is_instance_valid(traffic_manager):
+		traffic_manager.set_ui_suspended(is_paused)
 
 
 func _on_warp_requested(district_id: String) -> void:
