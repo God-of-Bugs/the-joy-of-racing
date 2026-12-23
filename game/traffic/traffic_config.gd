@@ -58,3 +58,19 @@ const PAINT_PALETTE: Array[Color] = [
 const EXCLUDED_MIN_X := 96.0 # circuit_nayagarh begins at X = 96.0
 const EXCLUDED_DESERT_MAX_X := -14.0
 const EXCLUDED_COASTAL_MIN_Z := 396.0
+
+# H6 Fair Collision & Recovery
+const IMPACT_DEBOUNCE_SEC := 0.25
+const IMPACT_MAX_IMPULSE_MPS := 10.5
+const IMPACT_VEL_DAMPING := 5.5
+const IMPACT_YAW_DAMPING := 4.8
+const IMPACT_MAX_YAW_RAD_S := 0.9
+const IMPACT_RECOVERY_MIN_SEC := 0.9
+const IMPACT_RECOVERY_MAX_SEC := 1.8
+
+# H6 Region-Weighted NH-48 Highway Spawning (preserves global 10/16 cap!)
+const HIGHWAY_REGION_ID := "highway_south"
+const HIGHWAY_ENTRY_Z := 120.0
+const HIGHWAY_SPAWN_WEIGHT_PROB := 0.85 # ~85% spawn attempts target NH-48 when player is on highway
+const HIGHWAY_FORWARD_BIAS_PROB := 0.72 # Prefer ahead of player so highway feels populated
+const HIGHWAY_MIN_FOLLOW_GAP_M := 10.0

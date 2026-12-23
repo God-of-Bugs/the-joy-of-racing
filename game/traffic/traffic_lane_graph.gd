@@ -10,6 +10,9 @@ const HighwayCatalog := preload("res://game/world/highway/highway_catalog.gd")
 var nodes: Dictionary = {}        # int id -> { id, pos: Vector2, elev: float, junction_key: String, region_id: String, out_edges: Array[int] }
 var edges: Dictionary = {}        # int id -> { id, from: int, to: int, a: Vector2, b: Vector2, dir: Vector2, length: float, tier: String, speed_limit: float, lane_width: float, region_id: String, junction_key: String, elev_a: float, elev_b: float }
 var edge_ids: Array[int] = []
+var edges_by_region: Dictionary = {} # String region_id -> Array[int]
+var region_edge_cdf: Dictionary = {} # String region_id -> PackedFloat32Array
+var region_total_len: Dictionary = {} # String region_id -> float
 var _next_node_id: int = 1
 var _next_edge_id: int = 1
 
@@ -237,6 +240,48 @@ func _build_downtown_and_expressway_lht() -> void:
 
 	# Prune any node with no outgoing edge (defensive zero-dead-end invariant)
 	_prune_dead_ends()
+	_rebuild_region_indices()
+
+
+func _rebuild_region_indices() -> void:
+	edges_by_region.clear()
+	region_edge_cdf.clear()
+	region_total_len.clear()
+	for eid in edge_ids:
+		var e: Dictionary = edges[eid]
+		var rid := String(e["region_id"])
+		if not edges_by_region.has(rid):
+			edges_by_region[rid] = [] as Array[int]
+		(edges_by_region[rid] as Array[int]).append(eid)
+	for rid in edges_by_region:
+		var rlist: Array[int] = edges_by_region[rid]
+		var cdf := PackedFloat32Array()
+		var total := 0.0
+		for eid in rlist:
+			var l := float(edges[eid]["length"])
+			total += l
+			cdf.append(total)
+		region_edge_cdf[rid] = cdf
+		region_total_len[rid] = total
+
+
+func pick_weighted_edge_for_region(region_id: String, rng: RandomNumberGenerator) -> int:
+	if not edges_by_region.has(region_id):
+		if edge_ids.is_empty():
+			return -1
+		return edge_ids[rng.randi_range(0, edge_ids.size() - 1)]
+	var rlist: Array[int] = edges_by_region[region_id]
+	var cdf: PackedFloat32Array = region_edge_cdf[region_id]
+	var total := float(region_total_len.get(region_id, 0.0))
+	if rlist.is_empty():
+		return -1
+	if total <= 0.01:
+		return rlist[rng.randi_range(0, rlist.size() - 1)]
+	var target := rng.randf_range(0.0, total)
+	for i in range(cdf.size()):
+		if target <= cdf[i]:
+			return rlist[i]
+	return rlist[rlist.size() - 1]
 
 
 func _prune_dead_ends() -> void:

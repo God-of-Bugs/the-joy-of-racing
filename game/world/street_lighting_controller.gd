@@ -5,6 +5,8 @@ extends Node
 
 enum Preset { DAY, SUNSET, NIGHT }
 
+signal lighting_preset_changed(preset: int, night_factor: float)
+
 @export var initial_preset: Preset = Preset.NIGHT
 @export var world_environment: WorldEnvironment
 @export var sun_light: DirectionalLight3D
@@ -174,6 +176,7 @@ func apply_preset(preset: Preset) -> void:
 			sun_light.light_energy *= clampf(_active_region_env.sun_energy_scale, 0.1, 3.0)
 
 	_update_lights_and_materials(night_factor)
+	lighting_preset_changed.emit(int(preset), night_factor)
 
 
 func _update_lights_and_materials(night_factor: float) -> void:

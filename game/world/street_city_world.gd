@@ -30,6 +30,8 @@ const WorldMapDatabase := preload("res://game/world/map/world_map_database.gd")
 const MinimapHUD := preload("res://game/ui/minimap_hud.gd")
 const WorldMapOverlay := preload("res://game/ui/world_map_overlay.gd")
 const TrafficManagerScript := preload("res://game/traffic/traffic_manager.gd")
+const SkillScoreManagerScript := preload("res://game/skills/skill_score_manager.gd")
+const SkillHUDScript := preload("res://game/ui/skill_hud.gd")
 const VEHICLE_SCENE := preload("res://game/vehicles/street_vehicle.tscn")
 
 signal return_to_menu_requested
@@ -83,6 +85,8 @@ var _garage_prev_pause_process_mode: Node.ProcessMode = Node.PROCESS_MODE_ALWAYS
 var _garage_prev_map_process_mode: Node.ProcessMode = Node.PROCESS_MODE_ALWAYS
 var _garage_reopen_cooldown_until_ms: int = 0
 var traffic_manager: TrafficManagerScript = null
+var skill_manager: SkillScoreManagerScript = null
+var skill_hud: SkillHUDScript = null
 
 
 func set_initial_district(district_id: String) -> void:
@@ -98,6 +102,8 @@ func _ready() -> void:
 		streamer.set_region_registry(_region_registry)
 	StreetSettings.load_and_apply()
 	if lighting and lighting.has_method("apply_preset"):
+		if lighting.has_signal("lighting_preset_changed") and not lighting.lighting_preset_changed.is_connected(_on_lighting_preset_changed):
+			lighting.lighting_preset_changed.connect(_on_lighting_preset_changed)
 		lighting.apply_preset(clampi(StreetSettings.lighting_preset, 0, 2))
 		_update_lighting_hud()
 
@@ -108,6 +114,7 @@ func _ready() -> void:
 	_spawn_showroom_entrance()
 	_setup_race_system()
 	_setup_traffic_system()
+	_setup_skill_system()
 	_setup_navigation_map()
 
 	if not Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
@@ -210,6 +217,8 @@ func spawn_player_vehicle(
 	if old_car != null and is_instance_valid(old_car):
 		if old_car.notice_requested.is_connected(_on_vehicle_notice_requested):
 			old_car.notice_requested.disconnect(_on_vehicle_notice_requested)
+		if old_car.has_signal("collision_impact") and old_car.collision_impact.is_connected(_on_player_vehicle_collision):
+			old_car.collision_impact.disconnect(_on_player_vehicle_collision)
 		if old_car.is_in_group("vehicle"):
 			old_car.remove_from_group("vehicle")
 		old_car.queue_free()
@@ -217,10 +226,16 @@ func spawn_player_vehicle(
 	vehicle = new_car
 	if not vehicle.notice_requested.is_connected(_on_vehicle_notice_requested):
 		vehicle.notice_requested.connect(_on_vehicle_notice_requested)
+	if vehicle.has_signal("collision_impact") and not vehicle.collision_impact.is_connected(_on_player_vehicle_collision):
+		vehicle.collision_impact.connect(_on_player_vehicle_collision)
+	if lighting and "current_night_factor" in lighting and vehicle.has_method("set_night_factor"):
+		vehicle.set_night_factor(float(lighting.get("current_night_factor")))
 	if race_manager and not race_manager._racers.is_empty():
 		race_manager.update_player_vehicle(vehicle)
 	if traffic_manager and is_instance_valid(traffic_manager):
 		traffic_manager.update_player_vehicle(vehicle)
+	if skill_manager and is_instance_valid(skill_manager):
+		skill_manager.update_player_vehicle(vehicle)
 	return true
 
 
@@ -231,6 +246,39 @@ func _setup_traffic_system() -> void:
 	traffic_manager.name = "TrafficManager"
 	add_child(traffic_manager)
 	traffic_manager.setup(streamer, lighting, race_manager, player, vehicle)
+
+
+func _setup_skill_system() -> void:
+	if skill_manager and is_instance_valid(skill_manager):
+		return
+	skill_manager = SkillScoreManagerScript.new()
+	skill_manager.name = "SkillScoreManager"
+	add_child(skill_manager)
+	skill_manager.setup(vehicle, traffic_manager, race_manager)
+	skill_hud = SkillHUDScript.new()
+	skill_hud.name = "SkillHUD"
+	var ui_root := get_node_or_null("UI")
+	if ui_root:
+		ui_root.add_child(skill_hud)
+	else:
+		add_child(skill_hud)
+	skill_hud.bind_manager(skill_manager)
+
+
+func _on_lighting_preset_changed(_preset: int, night_factor: float) -> void:
+	if vehicle and is_instance_valid(vehicle) and vehicle.has_method("set_night_factor"):
+		vehicle.set_night_factor(night_factor)
+	for rv_entry: Dictionary in _rivals:
+		var rv := rv_entry.get("vehicle") as Node
+		if rv and is_instance_valid(rv) and rv.has_method("set_night_factor"):
+			rv.set_night_factor(night_factor)
+
+
+func _on_player_vehicle_collision(collider: Object, closing_speed_mps: float, contact_normal: Vector3, is_wall: bool) -> void:
+	if traffic_manager and is_instance_valid(traffic_manager):
+		traffic_manager.notify_player_collision(collider, closing_speed_mps, contact_normal, is_wall)
+	if skill_manager and is_instance_valid(skill_manager):
+		skill_manager.notify_collision(collider, closing_speed_mps, contact_normal, is_wall)
 
 
 func _on_vehicle_notice_requested(msg: String) -> void:
@@ -370,6 +418,8 @@ func _suspend_world_for_garage() -> void:
 		world_map.process_mode = Node.PROCESS_MODE_DISABLED
 	if traffic_manager and is_instance_valid(traffic_manager):
 		traffic_manager.set_ui_suspended(true)
+	if skill_manager and is_instance_valid(skill_manager):
+		skill_manager.set_suspended(true)
 
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -389,6 +439,8 @@ func _restore_world_from_garage() -> void:
 		world_map.process_mode = _garage_prev_map_process_mode
 	if traffic_manager and is_instance_valid(traffic_manager):
 		traffic_manager.set_ui_suspended(false)
+	if skill_manager and is_instance_valid(skill_manager):
+		skill_manager.set_suspended(false)
 
 	if player and is_instance_valid(player):
 		if "_last_interact_time" in player:
@@ -958,6 +1010,8 @@ func _spawn_ai_field(def: RaceDefinition, ai_count: int = 1, base_difficulty: in
 		rival.global_transform = def.get_grid_slot(slot_idx)
 		add_child(rival)
 		rival.set_ai_controlled(true)
+		if lighting and "current_night_factor" in lighting and rival.has_method("set_night_factor"):
+			rival.set_night_factor(float(lighting.get("current_night_factor")))
 
 		var ai_ctrl := RaceAIController.new()
 		ai_ctrl.name = "RaceAIController"
@@ -985,6 +1039,8 @@ func _on_pause_toggled(is_paused: bool) -> void:
 		race_manager.notify_pause_changed(is_paused)
 	if traffic_manager and is_instance_valid(traffic_manager):
 		traffic_manager.set_ui_suspended(is_paused)
+	if skill_manager and is_instance_valid(skill_manager):
+		skill_manager.set_suspended(is_paused)
 
 
 func _on_warp_requested(district_id: String) -> void:

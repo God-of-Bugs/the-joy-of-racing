@@ -151,6 +151,14 @@ func _physics_process(delta: float) -> void:
 		_reverse_timer = 0.0
 		return
 
+	# Brief post-impact recovery: let collision impulse play out without false stuck trigger
+	if vehicle.has_method("is_impact_recovering") and bool(vehicle.call("is_impact_recovering")):
+		_stuck_timer = 0.0
+		_total_stuck_timer = 0.0
+		_advance_waypoint_if_needed(race_definition.ai_waypoints)
+		vehicle.set_ai_inputs(0.18, 0.0, false)
+		return
+
 	var wps := race_definition.ai_waypoints
 	if wps.is_empty():
 		return

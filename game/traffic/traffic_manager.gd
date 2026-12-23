@@ -24,6 +24,7 @@ var _suspended_for_race: bool = false
 var _suspended_for_ui: bool = false
 var _sim_time: float = 0.0
 var _spawn_timer: float = 0.0
+var _is_night_active: bool = false
 var _rng := RandomNumberGenerator.new()
 
 
@@ -46,6 +47,41 @@ func setup(streamer: Node, lighting: Node, race_manager: Node, player_node: Node
 		if not _race_manager.race_state_changed.is_connected(_on_race_state_changed):
 			_race_manager.race_state_changed.connect(_on_race_state_changed)
 		_on_race_state_changed(int(_race_manager.get("state")))
+	if _lighting and _lighting.has_signal("lighting_preset_changed"):
+		if not _lighting.lighting_preset_changed.is_connected(_on_lighting_preset_changed):
+			_lighting.lighting_preset_changed.connect(_on_lighting_preset_changed)
+	if _lighting and "current_night_factor" in _lighting:
+		_on_lighting_preset_changed(0, float(_lighting.get("current_night_factor")))
+
+
+func _on_lighting_preset_changed(_preset: int, night_factor: float) -> void:
+	_is_night_active = night_factor > 0.2
+	for tv in _pool:
+		if is_instance_valid(tv):
+			tv.set_night_lights(_is_night_active)
+
+
+func notify_player_collision(collider: Object, closing_speed_mps: float, contact_normal: Vector3, is_wall: bool) -> void:
+	if is_wall or not (collider is TrafficVehicle):
+		return
+	var tv := collider as TrafficVehicle
+	if not is_instance_valid(tv) or not tv.is_active:
+		return
+	if (_sim_time - tv.last_hit_time) < TrafficConfig.IMPACT_DEBOUNCE_SEC:
+		return
+	tv.last_hit_time = _sim_time
+	# Push traffic away from player contact normal (horizontal only, low restitution)
+	var n_xz := Vector3(contact_normal.x, 0.0, contact_normal.z)
+	if n_xz.length_squared() < 0.0001:
+		n_xz = Vector3.BACK
+	else:
+		n_xz = n_xz.normalized()
+	var impulse_mag := clampf(closing_speed_mps * 0.62, 1.8, TrafficConfig.IMPACT_MAX_IMPULSE_MPS)
+	var impulse_xz := -n_xz * impulse_mag
+	var yaw_sign := 1.0 if (n_xz.x >= 0.0) else -1.0
+	var yaw_imp := yaw_sign * clampf(closing_speed_mps * 0.032, 0.08, 0.65)
+	var rec_sec := lerpf(TrafficConfig.IMPACT_RECOVERY_MIN_SEC, TrafficConfig.IMPACT_RECOVERY_MAX_SEC, clampf(closing_speed_mps / 20.0, 0.0, 1.0))
+	tv.apply_impact(impulse_xz, yaw_imp, rec_sec)
 
 
 func update_player_vehicle(player_veh: Node3D) -> void:
@@ -76,6 +112,9 @@ func _exit_tree() -> void:
 	if _race_manager and is_instance_valid(_race_manager) and _race_manager.has_signal("race_state_changed"):
 		if _race_manager.race_state_changed.is_connected(_on_race_state_changed):
 			_race_manager.race_state_changed.disconnect(_on_race_state_changed)
+	if _lighting and is_instance_valid(_lighting) and _lighting.has_signal("lighting_preset_changed"):
+		if _lighting.lighting_preset_changed.is_connected(_on_lighting_preset_changed):
+			_lighting.lighting_preset_changed.disconnect(_on_lighting_preset_changed)
 	_junction_locks.clear()
 	_pool.clear()
 	_streamer = null
@@ -161,9 +200,9 @@ func _physics_process(delta: float) -> void:
 	_sim_time += delta
 	_expire_stale_junction_locks()
 
-	var is_night := false
-	if _lighting and "current_night_factor" in _lighting:
-		is_night = float(_lighting.get("current_night_factor")) > 0.25
+	var is_night := _is_night_active
+	if _lighting and not _lighting.has_signal("lighting_preset_changed") and "current_night_factor" in _lighting:
+		is_night = float(_lighting.get("current_night_factor")) > 0.2
 
 	# 1. Gradual deterministic spawning up to target_active_count
 	_spawn_timer -= delta
@@ -235,9 +274,15 @@ func _try_spawn_one(focus_pos: Vector3, cam_fwd: Vector3, is_night: bool) -> boo
 	var tv := _get_free_pool_vehicle()
 	if tv == null or lane_graph == null:
 		return false
-	var count := lane_graph.edge_ids.size()
-	for _attempt in range(18):
-		var eid: int = lane_graph.edge_ids[_rng.randi_range(0, count - 1)]
+	var on_highway := focus_pos.z >= TrafficConfig.HIGHWAY_ENTRY_Z and focus_pos.x < TrafficConfig.EXCLUDED_MIN_X
+	var max_attempts := 24 if on_highway else 18
+	for _attempt in range(max_attempts):
+		var target_region := "downtown"
+		if on_highway:
+			target_region = TrafficConfig.HIGHWAY_REGION_ID if _rng.randf() < TrafficConfig.HIGHWAY_SPAWN_WEIGHT_PROB else "downtown"
+		elif lane_graph.edges_by_region.has(TrafficConfig.HIGHWAY_REGION_ID) and focus_pos.z >= 60.0 and _rng.randf() < 0.25:
+			target_region = TrafficConfig.HIGHWAY_REGION_ID
+		var eid := lane_graph.pick_weighted_edge_for_region(target_region, _rng)
 		var e: Dictionary = lane_graph.get_edge(eid)
 		if e.is_empty() or float(e["length"]) < 12.0:
 			continue
@@ -249,17 +294,23 @@ func _try_spawn_one(focus_pos: Vector3, cam_fwd: Vector3, is_night: bool) -> boo
 			continue
 		if not _is_chunk_loaded(spos):
 			continue
-		# Avoid spawning directly in front of camera inside 75m
+		# Avoid spawning directly in front of camera inside 75m (on highway, allow forward spawns >= 75m!)
 		if cam_fwd.length_squared() > 0.1 and d_player < TrafficConfig.CAMERA_AVOID_DIST_M:
 			var to_s := (spos - focus_pos)
 			to_s.y = 0.0
 			if to_s.length_squared() > 1.0 and to_s.normalized().dot(cam_fwd) > TrafficConfig.CAMERA_AVOID_DOT:
 				continue
-		if not _is_spawn_spot_clear(spos, TrafficConfig.MIN_SPAWN_GAP_M):
+		if on_highway and cam_fwd.length_squared() > 0.1 and _rng.randf() < TrafficConfig.HIGHWAY_FORWARD_BIAS_PROB:
+			var fwd_check := spos - focus_pos
+			fwd_check.y = 0.0
+			if fwd_check.dot(cam_fwd) < -10.0:
+				continue
+		var min_gap := TrafficConfig.HIGHWAY_MIN_FOLLOW_GAP_M if target_region == TrafficConfig.HIGHWAY_REGION_ID else TrafficConfig.MIN_SPAWN_GAP_M
+		if not _is_spawn_spot_clear(spos, min_gap):
 			continue
 		var dir: Vector2 = e["dir"] as Vector2
 		var yaw := atan2(-dir.x, -dir.y)
-		var init_spd := float(e["speed_limit"]) * 0.72
+		var init_spd := float(e["speed_limit"]) * 0.78
 		tv.set_night_lights(is_night)
 		tv.activate(eid, dist_m, spos, yaw, init_spd, _rng.randi_range(0, TrafficConfig.PAINT_PALETTE.size() - 1))
 		return true
@@ -313,8 +364,12 @@ func _update_vehicle(tv: TrafficVehicle, focus_pos: Vector3, player_pos_2d: Vect
 	elif not e_jk.is_empty():
 		_request_junction_lock(tv, e_jk)
 
-	# 3. Smooth acceleration / braking
+	# 3. Smooth acceleration / braking (or post-impact recovery hold)
 	var braking := false
+	if tv.recovery_timer > 0.0:
+		desired_spd = 0.0
+		brake_hard = true
+		braking = true
 	if tv.speed_mps < desired_spd:
 		tv.speed_mps = move_toward(tv.speed_mps, desired_spd, TrafficConfig.ACCEL_RATE_MPS2 * delta)
 	elif tv.speed_mps > desired_spd:
@@ -323,8 +378,9 @@ func _update_vehicle(tv: TrafficVehicle, focus_pos: Vector3, player_pos_2d: Vect
 		braking = (tv.speed_mps - desired_spd) > 0.4 or brake_hard
 	tv.set_braking_visual(braking)
 
-	# 4. Advance along lane edge & pick next connected edge at node end
-	tv.edge_dist_m += tv.speed_mps * delta
+	# 4. Advance along lane edge & pick next connected edge at node end (pause lane advance while recovering)
+	if tv.recovery_timer <= 0.0:
+		tv.edge_dist_m += tv.speed_mps * delta
 	while tv.edge_dist_m >= float(e["length"]):
 		var overshoot := tv.edge_dist_m - float(e["length"])
 		var old_jk := String(e["junction_key"])

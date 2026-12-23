@@ -19,7 +19,8 @@ static var _mat_glass: StandardMaterial3D = null
 static var _mat_trim: StandardMaterial3D = null
 static var _mat_hl_day: StandardMaterial3D = null
 static var _mat_hl_night: StandardMaterial3D = null
-static var _mat_tl_idle: StandardMaterial3D = null
+static var _mat_tl_idle_day: StandardMaterial3D = null
+static var _mat_tl_idle_night: StandardMaterial3D = null
 static var _mat_tl_brake: StandardMaterial3D = null
 
 var is_active: bool = false
@@ -32,6 +33,10 @@ var reserved_junction: String = ""
 var reserved_until_sec: float = 0.0
 var paint_index: int = 0
 var is_braking: bool = false
+var impact_vel: Vector3 = Vector3.ZERO
+var impact_yaw_vel: float = 0.0
+var recovery_timer: float = 0.0
+var last_hit_time: float = -10.0
 var _night_mode: bool = false
 var _body_mi: MeshInstance3D = null
 var _hl_l: MeshInstance3D = null
@@ -93,11 +98,16 @@ static func _ensure_shared_assets() -> void:
 	_mat_hl_night.emission_energy_multiplier = 2.4
 	_mat_hl_night.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
-	_mat_tl_idle = StandardMaterial3D.new()
-	_mat_tl_idle.albedo_color = Color(0.55, 0.08, 0.08, 1.0)
-	_mat_tl_idle.emission_enabled = true
-	_mat_tl_idle.emission = Color(0.85, 0.10, 0.08)
-	_mat_tl_idle.emission_energy_multiplier = 0.55
+	_mat_tl_idle_day = StandardMaterial3D.new()
+	_mat_tl_idle_day.albedo_color = Color(0.45, 0.07, 0.07, 1.0)
+	_mat_tl_idle_day.emission_enabled = false
+	_mat_tl_idle_day.roughness = 0.35
+
+	_mat_tl_idle_night = StandardMaterial3D.new()
+	_mat_tl_idle_night.albedo_color = Color(0.55, 0.08, 0.08, 1.0)
+	_mat_tl_idle_night.emission_enabled = true
+	_mat_tl_idle_night.emission = Color(0.85, 0.10, 0.08)
+	_mat_tl_idle_night.emission_energy_multiplier = 0.55
 
 	_mat_tl_brake = StandardMaterial3D.new()
 	_mat_tl_brake.albedo_color = Color(1.0, 0.14, 0.10, 1.0)
@@ -190,6 +200,10 @@ func activate(edge_id: int, dist_m: float, spawn_pos: Vector3, yaw: float, init_
 	reserved_until_sec = 0.0
 	paint_index = posmod(p_idx, maxi(1, _paint_mats.size()))
 	is_braking = false
+	impact_vel = Vector3.ZERO
+	impact_yaw_vel = 0.0
+	recovery_timer = 0.0
+	last_hit_time = -10.0
 	velocity = Vector3.ZERO
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), spawn_pos)
 	visible = true
@@ -208,6 +222,10 @@ func deactivate() -> void:
 	reserved_junction = ""
 	reserved_until_sec = 0.0
 	is_braking = false
+	impact_vel = Vector3.ZERO
+	impact_yaw_vel = 0.0
+	recovery_timer = 0.0
+	last_hit_time = -10.0
 	velocity = Vector3.ZERO
 	visible = false
 	if _col_shape:
@@ -227,7 +245,22 @@ func set_braking_visual(braking: bool) -> void:
 		return
 	is_braking = braking
 	if _tl_bar:
-		_tl_bar.material_override = _mat_tl_brake if braking else _mat_tl_idle
+		_tl_bar.material_override = _mat_tl_brake if braking else (_mat_tl_idle_night if _night_mode else _mat_tl_idle_day)
+
+
+func apply_impact(impulse_xz: Vector3, yaw_impulse: float, recovery_sec: float) -> void:
+	var horiz := Vector3(impulse_xz.x, 0.0, impulse_xz.z)
+	if horiz.length() > TrafficConfig.IMPACT_MAX_IMPULSE_MPS:
+		horiz = horiz.normalized() * TrafficConfig.IMPACT_MAX_IMPULSE_MPS
+	impact_vel = horiz
+	impact_yaw_vel = clampf(yaw_impulse, -TrafficConfig.IMPACT_MAX_YAW_RAD_S, TrafficConfig.IMPACT_MAX_YAW_RAD_S)
+	recovery_timer = maxf(recovery_timer, clampf(recovery_sec, TrafficConfig.IMPACT_RECOVERY_MIN_SEC, TrafficConfig.IMPACT_RECOVERY_MAX_SEC))
+	speed_mps *= 0.45
+	set_braking_visual(true)
+
+
+func is_recovering() -> bool:
+	return recovery_timer > 0.01 or impact_vel.length_squared() > 0.05
 
 
 func _sync_paint_and_lights() -> void:
@@ -239,13 +272,25 @@ func _sync_paint_and_lights() -> void:
 	if _hl_r:
 		_hl_r.material_override = hmat
 	if _tl_bar:
-		_tl_bar.material_override = _mat_tl_brake if is_braking else _mat_tl_idle
+		_tl_bar.material_override = _mat_tl_brake if is_braking else (_mat_tl_idle_night if _night_mode else _mat_tl_idle_day)
 
 
 func apply_kinematic_step(target_pos: Vector3, target_yaw: float, delta: float, use_physics_slide: bool) -> void:
-	rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-10.0 * delta))
-	if use_physics_slide:
-		var desired_vel := (target_pos - global_position) / maxf(delta, 0.001)
+	if recovery_timer > 0.0:
+		recovery_timer = maxf(0.0, recovery_timer - delta)
+	var yaw_blend := 1.0 - exp(-(4.5 if recovery_timer > 0.0 else 10.0) * delta)
+	rotation.y = lerp_angle(rotation.y, target_yaw, yaw_blend) + impact_yaw_vel * delta
+	impact_yaw_vel = move_toward(impact_yaw_vel, 0.0, TrafficConfig.IMPACT_YAW_DAMPING * delta)
+
+	var has_impact := impact_vel.length_squared() > 0.01
+	if has_impact:
+		impact_vel = impact_vel.move_toward(Vector3.ZERO, TrafficConfig.IMPACT_VEL_DAMPING * delta)
+	if use_physics_slide or has_impact:
+		var desired_vel := Vector3.ZERO
+		if recovery_timer > 0.0 and has_impact:
+			desired_vel = impact_vel
+		else:
+			desired_vel = (target_pos - global_position) / maxf(delta, 0.001) + impact_vel
 		desired_vel.y = 0.0
 		velocity = desired_vel
 		move_and_slide()

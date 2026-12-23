@@ -11,6 +11,7 @@ const VehicleDefScript := preload("res://game/vehicles/vehicle_definition.gd")
 signal driver_entered(driver: Node3D)
 signal driver_exited(driver: Node3D)
 signal notice_requested(message: String)
+signal collision_impact(collider: Object, closing_speed_mps: float, contact_normal: Vector3, is_wall: bool)
 
 @export_group("Handling")
 @export var max_forward_speed: float = 26.5
@@ -48,6 +49,10 @@ const WHEEL_RADIUS := 0.33
 const BASE_SPRING_LENGTH := 4.8
 const MIN_SPRING_LENGTH := 1.05
 const CAMERA_SPHERE_RADIUS := 0.22
+const IMPACT_DEBOUNCE_SEC := 0.25
+const IMPACT_MAX_PUSH_MPS := 4.8
+const IMPACT_MAX_YAW_RAD_S := 0.65
+const IMPACT_RECOVERY_MAX_SEC := 0.85
 
 @onready var chassis_visual: Node3D = $ChassisVisual
 @onready var wheel_fl_pivot: Node3D = $ChassisVisual/Wheel_FL_Pivot
@@ -103,6 +108,13 @@ var _paint_mat: StandardMaterial3D = null
 var _has_explicit_definition_call: bool = false
 var _last_lights_occupied: int = -1
 var _last_lights_braking: int = -1
+var _night_factor: float = 0.0
+var _last_night_bucket: int = -1
+var _collision_debounce: Dictionary = {} # instance_id -> last_sec
+var _collision_sim_time: float = 0.0
+var _impact_recovery_timer: float = 0.0
+var _impact_push_vel: Vector3 = Vector3.ZERO
+var _impact_yaw_vel: float = 0.0
 var _ground_ray_query: PhysicsRayQueryParameters3D = null
 var _cam_ray_query: PhysicsRayQueryParameters3D = null
 var _ray_excl: Array[RID] = []
@@ -237,6 +249,10 @@ func reset_motion_and_camera_at(xf: Transform3D) -> void:
 	_clearance_throttle = 0.0
 	_clearance_steer = 0.0
 	_clearance_handbrake = false
+	_impact_recovery_timer = 0.0
+	_impact_push_vel = Vector3.ZERO
+	_impact_yaw_vel = 0.0
+	_collision_debounce.clear()
 	if ai_controlled:
 		set_ai_inputs(0.0, 0.0, true)
 
@@ -662,10 +678,18 @@ func _physics_process(delta: float) -> void:
 			_hud_handbrake_active = true
 			braking_visual = true
 
+	_impact_recovery_timer = maxf(0.0, _impact_recovery_timer - delta)
+	_impact_push_vel = _impact_push_vel.move_toward(Vector3.ZERO, 9.5 * delta)
+	_impact_yaw_vel = move_toward(_impact_yaw_vel, 0.0, 4.2 * delta)
+	if absf(_impact_yaw_vel) > 0.001 and not paused:
+		rotation.y += _impact_yaw_vel * delta
+
 	var forward_dir := -transform.basis.z
 	var blended_horiz := Vector3(velocity.x, 0.0, velocity.z).lerp(forward_dir * _forward_speed, 1.0 - exp(-active_grip * delta))
 	if _wall_blocked_normal != Vector3.ZERO and has_driver and not paused and not race_controls_locked:
 		blended_horiz += _wall_blocked_normal * 0.75
+	if not paused and _impact_push_vel.length_squared() > 0.0001:
+		blended_horiz += _impact_push_vel
 	velocity.x = blended_horiz.x
 	velocity.z = blended_horiz.z
 
@@ -673,18 +697,50 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 	_wall_blocked_normal = Vector3.ZERO
+	_collision_sim_time += delta
 	var col_count := get_slide_collision_count()
 	if col_count > 0:
 		var wall_n_sum := Vector3.ZERO
+		var hit_vehicle := false
 		for i in range(col_count):
-			var n := get_slide_collision(i).get_normal()
-			if absf(n.y) < 0.5:
-				wall_n_sum += Vector3(n.x, 0.0, n.z)
+			var col := get_slide_collision(i)
+			var n := col.get_normal()
+			if absf(n.y) >= 0.5:
+				continue
+			var n_xz := Vector3(n.x, 0.0, n.z).normalized() if (n.x * n.x + n.z * n.z) > 0.0001 else Vector3.ZERO
+			if n_xz == Vector3.ZERO:
+				continue
+			wall_n_sum += n_xz
+			var collider := col.get_collider()
+			var is_traffic := collider != null and (collider is Node) and (collider as Node).is_in_group("traffic_vehicle")
+			var is_other_car := collider != null and (collider is Node) and (collider as Node).is_in_group("vehicle")
+			var is_veh := is_traffic or is_other_car
+			if is_veh:
+				hit_vehicle = true
+			var other_vel := Vector3.ZERO
+			if collider is CharacterBody3D:
+				other_vel = (collider as CharacterBody3D).velocity
+			var rel_v := Vector3(velocity.x - other_vel.x, 0.0, velocity.z - other_vel.z)
+			var closing_spd := maxf(0.0, -rel_v.dot(n_xz))
+			if closing_spd < 0.8:
+				closing_spd = maxf(0.0, -(forward_dir * _forward_speed - other_vel).dot(n_xz))
+			var cid := collider.get_instance_id() if collider != null else 0
+			var last_hit_t := float(_collision_debounce.get(cid, -10.0))
+			if (_collision_sim_time - last_hit_t) >= IMPACT_DEBOUNCE_SEC and (closing_spd >= 1.2 or is_veh):
+				_collision_debounce[cid] = _collision_sim_time
+				if is_veh:
+					_apply_fair_vehicle_impact(n_xz, forward_dir, closing_spd)
+					if is_other_car and collider is StreetVehicle and collider != self:
+						(collider as StreetVehicle).apply_external_impact(-n_xz, closing_spd, self)
+				collision_impact.emit(collider, closing_spd, n_xz, not is_veh)
 		if wall_n_sum.length_squared() > 0.001:
 			_wall_blocked_normal = wall_n_sum.normalized()
-		var post_fwd := Vector2(velocity.x, velocity.z).dot(Vector2(forward_dir.x, forward_dir.z))
-		if absf(post_fwd) < absf(_forward_speed) * 0.85:
-			_forward_speed = post_fwd
+		if not hit_vehicle:
+			var post_fwd := Vector2(velocity.x, velocity.z).dot(Vector2(forward_dir.x, forward_dir.z))
+			if absf(post_fwd) < absf(_forward_speed) * 0.85:
+				_forward_speed = post_fwd
+		if _collision_debounce.size() > 32:
+			_prune_collision_debounce()
 
 	_longitudinal_accel = lerpf(_longitudinal_accel, (_forward_speed - prev_speed) / maxf(delta, 0.001), clampf(10.0 * delta, 0.0, 1.0))
 	_prev_forward_speed = _forward_speed
@@ -752,23 +808,147 @@ func _update_visual_rig(delta: float, braking: bool) -> void:
 	_update_lights(braking)
 
 
+func set_night_factor(factor: float) -> void:
+	_night_factor = clampf(factor, 0.0, 1.0)
+	_last_night_bucket = -1
+	_update_lights(_hud_handbrake_active)
+
+
+func get_night_factor() -> float:
+	return _night_factor
+
+
+func is_impact_recovering() -> bool:
+	return _impact_recovery_timer > 0.01
+
+
+func get_impact_recovery_timer() -> float:
+	return _impact_recovery_timer
+
+
+## Symmetric vehicle-to-vehicle impact response (player <-> AI, AI <-> AI).
+## Strictly horizontal, clamped, debounced per actor, and low restitution.
+func apply_external_impact(contact_normal_xz: Vector3, closing_spd: float, from_vehicle: Object = null) -> bool:
+	var n_xz := Vector3(contact_normal_xz.x, 0.0, contact_normal_xz.z)
+	if n_xz.length_squared() < 0.0001:
+		return false
+	n_xz = n_xz.normalized()
+	var cid := from_vehicle.get_instance_id() if from_vehicle != null else 0
+	var last_hit_t := float(_collision_debounce.get(cid, -10.0))
+	if (_collision_sim_time - last_hit_t) < IMPACT_DEBOUNCE_SEC:
+		return false
+	_collision_debounce[cid] = _collision_sim_time
+
+	var forward_dir := -transform.basis.z
+	forward_dir.y = 0.0
+	if forward_dir.length_squared() < 0.0001:
+		forward_dir = Vector3.FORWARD
+	else:
+		forward_dir = forward_dir.normalized()
+
+	var clamped_closing := clampf(closing_spd, 0.0, 42.0)
+	var align := absf(forward_dir.dot(n_xz))
+	var fwd_dot := n_xz.dot(forward_dir)
+	if align > 0.72 and fwd_dot > 0.35:
+		# Rear-ended: pushed forward modestly (never stopped dead)
+		var boost := minf(clamped_closing * 0.28, 5.5)
+		_forward_speed = minf(_forward_speed + boost, max_forward_speed * 1.04)
+	else:
+		_apply_fair_vehicle_impact(n_xz, forward_dir, clamped_closing)
+
+	var push_mag := clampf(clamped_closing * 0.20, 0.4, IMPACT_MAX_PUSH_MPS)
+	_impact_push_vel = n_xz * push_mag
+	_impact_push_vel.y = 0.0
+	var side_sign := 1.0 if (forward_dir.cross(n_xz).y >= 0.0) else -1.0
+	_impact_yaw_vel = clampf(side_sign * clamped_closing * 0.025 * (1.0 - align * 0.5), -IMPACT_MAX_YAW_RAD_S, IMPACT_MAX_YAW_RAD_S)
+	if ai_controlled:
+		var sev := clampf(clamped_closing / 22.0, 0.0, 1.0)
+		_impact_recovery_timer = maxf(_impact_recovery_timer, lerpf(0.28, IMPACT_RECOVERY_MAX_SEC, sev))
+	collision_impact.emit(from_vehicle, clamped_closing, n_xz, false)
+	return true
+
+
+func _apply_fair_vehicle_impact(contact_normal_xz: Vector3, forward_dir: Vector3, closing_spd: float) -> void:
+	# Classify angle: 1.0 = head-on, 0.0 = pure sideswipe
+	var clamped_closing := clampf(closing_spd, 0.0, 42.0)
+	var align := absf(forward_dir.dot(contact_normal_xz))
+	var retain := 0.90
+	if align > 0.72:
+		# Head-on / rear-end: significant but controlled speed loss (never instant zero)
+		var severity := clampf(clamped_closing / 24.0, 0.0, 1.0)
+		retain = lerpf(0.62, 0.36, severity)
+	elif align > 0.35:
+		# Angled impact
+		var severity := clampf(clamped_closing / 24.0, 0.0, 1.0)
+		retain = lerpf(0.80, 0.56, severity)
+	else:
+		# Sideswipe / scrape: keep control & most speed
+		retain = lerpf(0.94, 0.84, clampf(clamped_closing / 20.0, 0.0, 1.0))
+	_forward_speed *= retain
+	# Gentle lateral nudge away from vehicle (low restitution, no pinball bouncing)
+	var push := contact_normal_xz * minf(clamped_closing * 0.16, 2.8)
+	_impact_push_vel = Vector3(push.x, 0.0, push.z)
+	velocity.x = forward_dir.x * _forward_speed + push.x
+	velocity.z = forward_dir.z * _forward_speed + push.z
+
+
+## Backward-compatible alias for existing H6 unit tests.
+func _apply_fair_traffic_impact(contact_normal_xz: Vector3, forward_dir: Vector3, closing_spd: float) -> void:
+	_apply_fair_vehicle_impact(contact_normal_xz, forward_dir, closing_spd)
+
+
+func _prune_collision_debounce() -> void:
+	var stale: Array = []
+	for k in _collision_debounce:
+		if (_collision_sim_time - float(_collision_debounce[k])) > 1.5:
+			stale.append(k)
+	for k in stale:
+		_collision_debounce.erase(k)
+
+
 func _update_lights(braking: bool) -> void:
 	var active_veh := is_occupied or ai_controlled
 	var occ_int := 1 if active_veh else 0
 	var brk_int := 1 if braking else 0
-	if occ_int == _last_lights_occupied and brk_int == _last_lights_braking:
+	var night_bucket := 0 if _night_factor <= 0.2 else (1 if _night_factor <= 0.7 else 2)
+	if occ_int == _last_lights_occupied and brk_int == _last_lights_braking and night_bucket == _last_night_bucket:
 		return
 	_last_lights_occupied = occ_int
 	_last_lights_braking = brk_int
+	_last_night_bucket = night_bucket
+
+	var is_dark := _night_factor > 0.2
 	if _tail_mat:
-		_tail_mat.emission_energy_multiplier = 2.8 if (braking and active_veh) else (1.1 if active_veh else 0.3)
+		if braking and active_veh:
+			_tail_mat.emission_enabled = true
+			_tail_mat.emission_energy_multiplier = 2.8 if is_dark else 2.4
+		elif active_veh and is_dark:
+			_tail_mat.emission_enabled = true
+			_tail_mat.emission_energy_multiplier = lerpf(0.55, 1.1, _night_factor)
+		elif is_dark:
+			_tail_mat.emission_enabled = true
+			_tail_mat.emission_energy_multiplier = 0.3 * _night_factor
+		else:
+			_tail_mat.emission_enabled = false
+			_tail_mat.emission_energy_multiplier = 0.0
+
 	for hmat in _headlight_mats:
-		hmat.emission_energy_multiplier = 1.9 if active_veh else 0.35
-	var spot_on := is_occupied and not ai_controlled
+		if active_veh and is_dark:
+			hmat.emission_enabled = true
+			hmat.emission_energy_multiplier = lerpf(0.85, 1.9, _night_factor)
+		else:
+			hmat.emission_enabled = false
+			hmat.emission_energy_multiplier = 0.0
+
+	var spot_on := is_occupied and not ai_controlled and is_dark
 	if head_light_spot:
 		head_light_spot.visible = spot_on
+		if spot_on:
+			head_light_spot.light_energy = lerpf(1.4, 2.8, _night_factor)
 	if head_light_spot_r:
 		head_light_spot_r.visible = spot_on
+		if spot_on:
+			head_light_spot_r.light_energy = lerpf(1.4, 2.8, _night_factor)
 
 
 func _update_camera(delta: float) -> void:
