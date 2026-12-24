@@ -41,6 +41,7 @@ signal race_restarted
 signal race_notice_requested(message: String)
 
 @export var race_definition: RaceDefinition = null
+@export var auto_start_on_gate_idle: bool = true
 
 var state: RaceState = RaceState.IDLE
 var current_lap: int = 1
@@ -565,13 +566,13 @@ func _update_post_finish_grace(delta: float) -> void:
 		_post_finish_grace_timer = 0.0
 
 
-func start_race() -> bool:
+func start_race(ignore_cooldown: bool = false) -> bool:
 	if state != RaceState.IDLE:
 		return false
 	if not race_definition or not _vehicle or not _vehicle.is_occupied:
 		return false
 	var now_ms := Time.get_ticks_msec()
-	if now_ms < _start_cooldown_until_ms:
+	if not ignore_cooldown and now_ms < _start_cooldown_until_ms:
 		return false
 
 	_reset_run_counters()
@@ -744,7 +745,7 @@ func _on_gate_triggered(gate: RaceCheckpoint, body: Node3D) -> void:
 func _handle_finish_gate_crossed(racer: Dictionary) -> void:
 	var is_player: bool = bool(racer["is_player"])
 	if state == RaceState.IDLE:
-		if is_player:
+		if is_player and auto_start_on_gate_idle:
 			start_race()
 		return
 	var ai_in_grace := (state == RaceState.COMPLETED and _post_finish_grace_active and not is_player)

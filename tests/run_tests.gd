@@ -15,6 +15,7 @@ const TestHighwayCircuitH4 := preload("res://tests/test_highway_circuit_h4.gd")
 const TestTrafficH5 := preload("res://tests/test_traffic_h5.gd")
 const TestH6DrivingSkills := preload("res://tests/test_h6_gameplay_improvements.gd")
 const TestH62RaceCollisions := preload("res://tests/test_h62_race_collisions.gd")
+const TestRaceEventRegH7 := preload("res://tests/test_race_event_registration_h7.gd")
 
 
 func _initialize() -> void:
@@ -37,6 +38,7 @@ func _run_all() -> void:
 		TestTrafficH5.new(),
 		TestH6DrivingSkills.new(),
 		TestH62RaceCollisions.new(),
+		TestRaceEventRegH7.new(),
 	]
 
 	var total_passed := 0
