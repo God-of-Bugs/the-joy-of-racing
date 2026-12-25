@@ -3,48 +3,80 @@
 [ext_resource type="Script" path="res://game/ui/main_menu.gd" id="1_mm"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
-bg_color = Color(0.05, 0.07, 0.1, 0.94)
+bg_color = Color(0.067, 0.086, 0.122, 0.96)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.24, 0.68, 0.85, 0.55)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
+border_color = Color(0.165, 0.204, 0.267, 0.9)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_primary_btn"]
-bg_color = Color(0.92, 0.58, 0.14, 0.96)
+bg_color = Color(0.878, 0.18, 0.18, 0.98)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(1, 0.84, 0.42, 1)
-corner_radius_top_left = 5
-corner_radius_top_right = 5
-corner_radius_bottom_right = 5
-corner_radius_bottom_left = 5
+border_color = Color(1, 0.42, 0.4, 0.95)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
 content_margin_left = 16.0
-content_margin_top = 9.0
+content_margin_top = 10.0
 content_margin_right = 16.0
-content_margin_bottom = 9.0
+content_margin_bottom = 10.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_primary_focus"]
+bg_color = Color(0.95, 0.24, 0.22, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.96, 0.97, 0.99, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+content_margin_left = 16.0
+content_margin_top = 10.0
+content_margin_right = 16.0
+content_margin_bottom = 10.0
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_secondary_btn"]
-bg_color = Color(0.09, 0.13, 0.19, 0.92)
+bg_color = Color(0.09, 0.118, 0.165, 0.94)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.3, 0.48, 0.65, 0.7)
-corner_radius_top_left = 5
-corner_radius_top_right = 5
-corner_radius_bottom_right = 5
-corner_radius_bottom_left = 5
+border_color = Color(0.22, 0.28, 0.36, 0.85)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
 content_margin_left = 14.0
-content_margin_top = 8.0
+content_margin_top = 9.0
 content_margin_right = 14.0
-content_margin_bottom = 8.0
+content_margin_bottom = 9.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_secondary_focus"]
+bg_color = Color(0.12, 0.165, 0.23, 0.98)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.22, 0.776, 0.878, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+content_margin_left = 14.0
+content_margin_top = 9.0
+content_margin_right = 14.0
+content_margin_bottom = 9.0
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -62,7 +94,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.03, 0.04, 0.065, 1)
+color = Color(0.039, 0.051, 0.071, 1)
 
 [node name="TopAccentBar" type="ColorRect" parent="."]
 layout_mode = 1
@@ -70,7 +102,7 @@ anchors_preset = 10
 anchor_right = 1.0
 offset_bottom = 4.0
 grow_horizontal = 2
-color = Color(0.95, 0.62, 0.16, 0.95)
+color = Color(0.878, 0.18, 0.18, 1)
 
 [node name="SafeMargin" type="MarginContainer" parent="."]
 layout_mode = 1
@@ -79,27 +111,27 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 36
-theme_override_constants/margin_top = 18
-theme_override_constants/margin_right = 36
-theme_override_constants/margin_bottom = 18
+theme_override_constants/margin_left = 42
+theme_override_constants/margin_top = 26
+theme_override_constants/margin_right = 42
+theme_override_constants/margin_bottom = 26
 
 [node name="LayoutSplit" type="HBoxContainer" parent="SafeMargin"]
 layout_mode = 2
 theme_override_constants/separation = 24
 
 [node name="LeftPane" type="PanelContainer" parent="SafeMargin/LayoutSplit"]
-custom_minimum_size = Vector2(380, 0)
+custom_minimum_size = Vector2(390, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_styles/panel = SubResource("StyleBoxFlat_card")
 
 [node name="Margin" type="MarginContainer" parent="SafeMargin/LayoutSplit/LeftPane"]
 layout_mode = 2
-theme_override_constants/margin_left = 26
-theme_override_constants/margin_top = 18
-theme_override_constants/margin_right = 26
-theme_override_constants/margin_bottom = 18
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 22
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 22
 
 [node name="VBox" type="VBoxContainer" parent="SafeMargin/LayoutSplit/LeftPane/Margin"]
 layout_mode = 2
@@ -107,72 +139,85 @@ theme_override_constants/separation = 10
 
 [node name="Eyebrow" type="Label" parent="SafeMargin/LayoutSplit/LeftPane/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.32, 0.85, 0.95, 1)
+theme_override_colors/font_color = Color(0.22, 0.776, 0.878, 1)
 theme_override_font_sizes/font_size = 11
-text = "OPEN-WORLD STREET RACING & GROUNDED COMBAT"
+text = "NAYAGARH // OPEN-WORLD & CIRCUIT MOTORSPORT"
 
 [node name="GameTitle" type="Label" parent="SafeMargin/LayoutSplit/LeftPane/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.96, 0.97, 0.99, 1)
+theme_override_colors/font_color = Color(0.957, 0.965, 0.976, 1)
 theme_override_font_sizes/font_size = 34
 text = "THE JOY OF RACING"
 
 [node name="Tagline" type="Label" parent="SafeMargin/LayoutSplit/LeftPane/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.7, 0.78, 0.86, 0.9)
+theme_override_colors/font_color = Color(0.68, 0.74, 0.82, 0.92)
 theme_override_font_sizes/font_size = 13
-text = "Own the streets. Win the races. Earn your reputation."
+text = "Drive Beyond Limits. Explore Nayagarh or compete on the circuit."
 autowrap_mode = 3
 
 [node name="Sep" type="HSeparator" parent="SafeMargin/LayoutSplit/LeftPane/Margin/VBox"]
 layout_mode = 2
 
-[node name="DistrictRow" type="VBoxContainer" parent="SafeMargin/LayoutSplit/LeftPane/Margin/VBox"]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="DistrictLabel" type="Label" parent="SafeMargin/LayoutSplit/LeftPane/Margin/VBox/DistrictRow"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.85, 0.9, 0.96, 1)
-theme_override_font_sizes/font_size = 12
-text = "STARTING DISTRICT"
-
-[node name="DistrictSelect" type="OptionButton" parent="SafeMargin/LayoutSplit/LeftPane/Margin/VBox/DistrictRow"]
-layout_mode = 2
-
 [node name="Actions" type="VBoxContainer" parent="SafeMargin/LayoutSplit/LeftPane/Margin/VBox"]
 layout_mode = 2
 size_flags_vertical = 10
-theme_override_constants/separation = 8
+theme_override_constants/separation = 9
 
 [node name="PlayButton" type="Button" parent="SafeMargin/LayoutSplit/LeftPane/Margin/VBox/Actions"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.06, 0.07, 0.09, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.98, 0.98, 0.99, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_focus_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 15
 theme_override_styles/normal = SubResource("StyleBoxFlat_primary_btn")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_primary_btn")
-theme_override_styles/hover = SubResource("StyleBoxFlat_primary_btn")
-theme_override_styles/focus = SubResource("StyleBoxFlat_primary_btn")
-text = "ENTER STREET CITY [SOLO ROAM]"
+theme_override_styles/pressed = SubResource("StyleBoxFlat_primary_focus")
+theme_override_styles/hover = SubResource("StyleBoxFlat_primary_focus")
+theme_override_styles/focus = SubResource("StyleBoxFlat_primary_focus")
+text = "PLAY"
+
+[node name="QuickContinueButton" type="Button" parent="SafeMargin/LayoutSplit/LeftPane/Margin/VBox/Actions"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.957, 0.965, 0.976, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_focus_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_secondary_btn")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_secondary_focus")
+theme_override_styles/hover = SubResource("StyleBoxFlat_secondary_focus")
+theme_override_styles/focus = SubResource("StyleBoxFlat_secondary_focus")
+text = "QUICK CONTINUE"
 
 [node name="GarageButton" type="Button" parent="SafeMargin/LayoutSplit/LeftPane/Margin/VBox/Actions"]
 layout_mode = 2
 theme_override_styles/normal = SubResource("StyleBoxFlat_secondary_btn")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_secondary_focus")
+theme_override_styles/hover = SubResource("StyleBoxFlat_secondary_focus")
+theme_override_styles/focus = SubResource("StyleBoxFlat_secondary_focus")
 text = "GARAGE"
 
 [node name="SettingsButton" type="Button" parent="SafeMargin/LayoutSplit/LeftPane/Margin/VBox/Actions"]
 layout_mode = 2
 theme_override_styles/normal = SubResource("StyleBoxFlat_secondary_btn")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_secondary_focus")
+theme_override_styles/hover = SubResource("StyleBoxFlat_secondary_focus")
+theme_override_styles/focus = SubResource("StyleBoxFlat_secondary_focus")
 text = "SETTINGS"
 
 [node name="ControlsButton" type="Button" parent="SafeMargin/LayoutSplit/LeftPane/Margin/VBox/Actions"]
 layout_mode = 2
 theme_override_styles/normal = SubResource("StyleBoxFlat_secondary_btn")
-text = "CONTROLS & PILOTING"
+theme_override_styles/pressed = SubResource("StyleBoxFlat_secondary_focus")
+theme_override_styles/hover = SubResource("StyleBoxFlat_secondary_focus")
+theme_override_styles/focus = SubResource("StyleBoxFlat_secondary_focus")
+text = "CONTROLS"
 
 [node name="QuitButton" type="Button" parent="SafeMargin/LayoutSplit/LeftPane/Margin/VBox/Actions"]
 layout_mode = 2
 theme_override_styles/normal = SubResource("StyleBoxFlat_secondary_btn")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_secondary_focus")
+theme_override_styles/hover = SubResource("StyleBoxFlat_secondary_focus")
+theme_override_styles/focus = SubResource("StyleBoxFlat_secondary_focus")
 text = "QUIT"
 
 [node name="RightPane" type="PanelContainer" parent="SafeMargin/LayoutSplit"]
@@ -183,52 +228,75 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_card")
 
 [node name="Margin" type="MarginContainer" parent="SafeMargin/LayoutSplit/RightPane"]
 layout_mode = 2
-theme_override_constants/margin_left = 26
+theme_override_constants/margin_left = 28
 theme_override_constants/margin_top = 24
-theme_override_constants/margin_right = 26
+theme_override_constants/margin_right = 28
 theme_override_constants/margin_bottom = 24
 
 [node name="VBox" type="VBoxContainer" parent="SafeMargin/LayoutSplit/RightPane/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 14
 
 [node name="SectionTag" type="Label" parent="SafeMargin/LayoutSplit/RightPane/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.65, 0.2, 1)
+theme_override_colors/font_color = Color(0.878, 0.18, 0.18, 1)
 theme_override_font_sizes/font_size = 11
-text = "NAYAGARH // DOWNTOWN DISTRICT"
+text = "NAYAGARH // MOTORSPORT WORLD"
 
 [node name="InfoTitle" type="Label" parent="SafeMargin/LayoutSplit/RightPane/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.96, 0.98, 1)
-theme_override_font_sizes/font_size = 20
-text = "CENTRAL HUB // STREET NETWORK"
+theme_override_colors/font_color = Color(0.957, 0.965, 0.976, 1)
+theme_override_font_sizes/font_size = 24
+text = "DRIVE BEYOND LIMITS"
 autowrap_mode = 3
 
 [node name="InfoBody" type="Label" parent="SafeMargin/LayoutSplit/RightPane/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.78, 0.85, 0.92, 0.95)
+theme_override_colors/font_color = Color(0.72, 0.78, 0.86, 0.95)
 theme_override_font_sizes/font_size = 14
-text = "District overview"
+text = "Free roam through Nayagarh Downtown and NH-48 Expressway, visit Surya Motors Garage, or compete at Nayagarh International GP Circuit."
 autowrap_mode = 3
 
 [node name="Sep2" type="HSeparator" parent="SafeMargin/LayoutSplit/RightPane/Margin/VBox"]
 layout_mode = 2
 
-[node name="RoadmapHead" type="Label" parent="SafeMargin/LayoutSplit/RightPane/Margin/VBox"]
+[node name="SessionHead" type="Label" parent="SafeMargin/LayoutSplit/RightPane/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.35, 0.82, 0.95, 1)
-theme_override_font_sizes/font_size = 12
-text = "NAYAGARH HIGHLIGHTS"
+theme_override_colors/font_color = Color(0.22, 0.776, 0.878, 1)
+theme_override_font_sizes/font_size = 11
+text = "CURRENT SESSION STATUS"
 
-[node name="RoadmapList" type="Label" parent="SafeMargin/LayoutSplit/RightPane/Margin/VBox"]
+[node name="QuickContinueStatus" type="Label" parent="SafeMargin/LayoutSplit/RightPane/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.72, 0.8, 0.88, 0.92)
+theme_override_colors/font_color = Color(0.86, 0.9, 0.95, 0.96)
 theme_override_font_sizes/font_size = 13
-text = "- Connected Nayagarh Downtown avenue, intersections & dense side streets
-- Seamless third-person movement & vehicle driving ([E] enter/exit)
-- Five district beacons across Vikas Marg & adjacent blocks
-- Persistent audio, camera, display & VSync settings"
+text = "Quick Continue: Downtown Hub (Free Roam fallback — no saved session yet)."
+autowrap_mode = 3
+
+[node name="EquippedVehicleLabel" type="Label" parent="SafeMargin/LayoutSplit/RightPane/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.75, 0.84, 0.92)
+theme_override_font_sizes/font_size = 13
+text = "Equipped Vehicle: Vikas Street Sedan"
+autowrap_mode = 3
+
+[node name="Sep3" type="HSeparator" parent="SafeMargin/LayoutSplit/RightPane/Margin/VBox"]
+layout_mode = 2
+
+[node name="HighlightsHead" type="Label" parent="SafeMargin/LayoutSplit/RightPane/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.22, 0.776, 0.878, 1)
+theme_override_font_sizes/font_size = 11
+text = "PLAYABLE NOW"
+
+[node name="HighlightsList" type="Label" parent="SafeMargin/LayoutSplit/RightPane/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.75, 0.84, 0.92)
+theme_override_font_sizes/font_size = 13
+text = "• Nayagarh Downtown & NH-48 South Expressway
+• Nayagarh International GP Circuit (8-Car Grid & Pit Lane)
+• 3D Garage Showcase & Persistent Vehicle Selection
+• Civilian Traffic, Driving Skills, Day / Sunset / Night"
 autowrap_mode = 3
 
 [node name="OverlayCenter" type="CenterContainer" parent="."]
@@ -243,7 +311,7 @@ grow_vertical = 2
 [node name="Dim" type="ColorRect" parent="OverlayCenter"]
 custom_minimum_size = Vector2(2000, 1400)
 layout_mode = 2
-color = Color(0.01, 0.02, 0.03, 0.72)
+color = Color(0.01, 0.02, 0.03, 0.76)
 
 [node name="SettingsPanel" type="PanelContainer" parent="OverlayCenter"]
 visible = false

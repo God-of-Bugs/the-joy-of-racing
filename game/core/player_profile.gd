@@ -14,6 +14,12 @@ const FALLBACK_SCENE_PATH := "res://game/vehicles/street_vehicle.tscn"
 static var selected_vehicle_id: String = DEFAULT_VEHICLE_ID
 static var owned_vehicle_ids: Array[String] = []
 static var vehicle_paints: Dictionary = {} # String vehicle_id -> Color
+# H8-A minimum viable session restore metadata (always resumes in FREE_ROAM).
+static var has_saved_session: bool = false
+static var last_region_id: String = "downtown"
+static var last_spawn_id: String = "hub"
+static var last_in_vehicle: bool = false
+static var last_event_id: String = "" # Metadata only; never auto-starts a race.
 static var _loaded: bool = false
 
 
@@ -37,6 +43,11 @@ static func reset_to_defaults() -> void:
 	if not owned_vehicle_ids.has(selected_vehicle_id):
 		selected_vehicle_id = owned_vehicle_ids[0] if not owned_vehicle_ids.is_empty() else DEFAULT_VEHICLE_ID
 	vehicle_paints.clear()
+	has_saved_session = false
+	last_region_id = "downtown"
+	last_spawn_id = "hub"
+	last_in_vehicle = false
+	last_event_id = ""
 	_loaded = true
 
 
@@ -114,6 +125,18 @@ static func load_from_path(path: String, force_io: bool = false) -> bool:
 			elif pv is String and Color.html_is_valid(String(pv)):
 				clean_paints[vid] = Color.html(String(pv))
 	vehicle_paints = clean_paints
+
+	# Optional H8-A [session] restore metadata (100% compatible with v1 [garage]-only saves)
+	if cfg.has_section("session"):
+		has_saved_session = bool(cfg.get_value("session", "has_saved_session", false))
+		var raw_reg: Variant = cfg.get_value("session", "last_region_id", "downtown")
+		last_region_id = String(raw_reg).strip_edges() if (raw_reg is String or raw_reg is StringName) else "downtown"
+		var raw_sp: Variant = cfg.get_value("session", "last_spawn_id", "hub")
+		last_spawn_id = String(raw_sp).strip_edges() if (raw_sp is String or raw_sp is StringName) else "hub"
+		last_in_vehicle = bool(cfg.get_value("session", "last_in_vehicle", false))
+		var raw_ev: Variant = cfg.get_value("session", "last_event_id", "")
+		last_event_id = String(raw_ev).strip_edges() if (raw_ev is String or raw_ev is StringName) else ""
+
 	_loaded = true
 	_sanitize_state()
 	return true
@@ -135,6 +158,14 @@ static func save_to_path(path: String, force_io: bool = false) -> bool:
 		if col is Color:
 			serialized_paints[String(k)] = col as Color
 	cfg.set_value("garage", "vehicle_paints", serialized_paints)
+
+	if has_saved_session:
+		cfg.set_value("session", "has_saved_session", true)
+		cfg.set_value("session", "last_launch_mode", "free_roam")
+		cfg.set_value("session", "last_region_id", last_region_id)
+		cfg.set_value("session", "last_spawn_id", last_spawn_id)
+		cfg.set_value("session", "last_in_vehicle", last_in_vehicle)
+		cfg.set_value("session", "last_event_id", last_event_id)
 
 	return cfg.save(path) == OK
 
@@ -222,3 +253,31 @@ static func get_vehicle_paint(vehicle_id: String) -> Color:
 	if vdef == null:
 		vdef = VehicleCatalogScript.get_default_definition()
 	return vdef.default_paint_color if vdef else Color(0.11, 0.13, 0.16, 1.0)
+
+
+static func set_last_session(
+	region_id: String,
+	spawn_id: String,
+	in_vehicle: bool = false,
+	event_id: String = ""
+) -> void:
+	ensure_loaded()
+	var clean_reg := region_id.strip_edges()
+	var clean_sp := spawn_id.strip_edges()
+	last_region_id = clean_reg if not clean_reg.is_empty() else "downtown"
+	last_spawn_id = clean_sp if not clean_sp.is_empty() else "hub"
+	last_in_vehicle = in_vehicle
+	last_event_id = event_id.strip_edges()
+	has_saved_session = true
+
+
+static func get_last_session() -> Dictionary:
+	ensure_loaded()
+	return {
+		"has_saved_session": has_saved_session,
+		"launch_mode": "free_roam", # Guaranteed safe: never auto-starts a race.
+		"region_id": last_region_id,
+		"spawn_id": last_spawn_id,
+		"in_vehicle": last_in_vehicle,
+		"event_id": last_event_id,
+	}

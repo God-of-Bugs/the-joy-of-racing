@@ -6,6 +6,7 @@ extends Node3D
 const StreetSettings := preload("res://game/core/street_settings.gd")
 const StreetInput := preload("res://game/core/street_input.gd")
 const PlayerProfileScript := preload("res://game/core/player_profile.gd")
+const LaunchContextScript := preload("res://game/core/launch_context.gd")
 const VehicleCatalogScript := preload("res://game/vehicles/vehicle_catalog.gd")
 const VehicleSpawnerScript := preload("res://game/vehicles/vehicle_spawner.gd")
 const StreetCityLayout := preload("res://game/world/street_city_layout.gd")
@@ -53,6 +54,8 @@ var vehicle: StreetVehicle = null
 @onready var pause_menu: CanvasLayer = $UI/StreetPauseMenu
 
 var _initial_district: String = "hub"
+var _launch_context: LaunchContextScript = null
+var _last_launch_resolution: Dictionary = {}
 var _active_beacon_idx: int = 1 # Start compass guiding toward Downtown Race Grid
 var _last_zone_name: String = ""
 var _rival_vehicle: StreetVehicle = null
@@ -105,6 +108,18 @@ func set_initial_district(district_id: String) -> void:
 		_initial_district = district_id
 
 
+func set_launch_context(ctx: LaunchContextScript) -> void:
+	_launch_context = ctx
+
+
+func get_launch_context() -> LaunchContextScript:
+	return _launch_context
+
+
+func get_last_launch_resolution() -> Dictionary:
+	return _last_launch_resolution
+
+
 func _ready() -> void:
 	add_to_group("street_city_world")
 	StreetInput.claim_virtual_lifecycle_owner(get_instance_id())
@@ -141,10 +156,45 @@ func _ready() -> void:
 			get_tree().quit(0)
 		)
 
-	warp_to_district(_initial_district, true)
+	if _launch_context != null:
+		_apply_launch_context_on_boot()
+	else:
+		warp_to_district(_initial_district, true)
+		if city_hud:
+			var info: Dictionary = StreetCityLayout.DISTRICTS.get(_initial_district, StreetCityLayout.DISTRICTS["hub"])
+			city_hud.show_notice("NAYAGARH // %s" % String(info.get("summary", "")), 4.5)
+
+
+func _apply_launch_context_on_boot() -> void:
+	_last_launch_resolution = _launch_context.resolve(_region_registry, _event_registry)
+	var eff_ctx: LaunchContextScript = _last_launch_resolution["context"] as LaunchContextScript
+	_launch_context = eff_ctx
+	_initial_district = eff_ctx.spawn_id
+
+	warp_to_district(eff_ctx.spawn_id, true)
+	if eff_ctx.in_vehicle and vehicle and player and not vehicle.is_occupied:
+		vehicle.enter_vehicle(player)
+
+	if eff_ctx.launch_mode == LaunchContextScript.LaunchMode.RACE_EVENT and _event_registry:
+		var ev := _event_registry.get_event(eff_ctx.event_id)
+		if ev != null and LaunchContextScript.is_race_ready(vehicle, eff_ctx):
+			if streamer and streamer.has_method("prewarm_region_sync"):
+				streamer.prewarm_region_sync(ev.region_id)
+			if streamer and streamer.has_method("force_update_streaming"):
+				streamer.force_update_streaming(ev.entry_pos)
+			if vehicle and is_instance_valid(vehicle):
+				vehicle.reset_motion_and_camera_at(Transform3D(Basis.IDENTITY, ev.entry_pos + Vector3(0.0, 0.05, 0.0)))
+			_update_active_region(ev.entry_pos)
+			# Preserve H7 Event Details -> START RACE / CANCEL panel; never bypass registration.
+			open_race_event_panel.call_deferred(ev.event_id)
+			return
+
+	var d_info: Dictionary = _region_registry.get_spawn_info(eff_ctx.spawn_id, eff_ctx.region_id) if _region_registry else {}
+	if d_info.is_empty():
+		d_info = StreetCityLayout.DISTRICTS.get(eff_ctx.spawn_id, StreetCityLayout.DISTRICTS["hub"])
+	PlayerProfileScript.set_last_session(eff_ctx.region_id, eff_ctx.spawn_id, vehicle != null and vehicle.is_occupied)
 	if city_hud:
-		var info: Dictionary = StreetCityLayout.DISTRICTS.get(_initial_district, StreetCityLayout.DISTRICTS["hub"])
-		city_hud.show_notice("NAYAGARH // %s" % String(info.get("summary", "")), 4.5)
+		city_hud.show_notice("NAYAGARH // %s" % String(d_info.get("summary", d_info.get("name", ""))), 4.5)
 
 
 func _spawn_player_vehicle_from_profile() -> bool:

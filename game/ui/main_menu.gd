@@ -1,27 +1,32 @@
-## Main Menu UI — Entry Point for THE JOY OF RACING (Street Racing + Grounded Combat).
+## Main Menu UI — Entry Point for THE JOY OF RACING (Open-World & Circuit Motorsport).
 extends Control
 
 const StreetSettings := preload("res://game/core/street_settings.gd")
 const StreetInput := preload("res://game/core/street_input.gd")
 const StreetCityLayout := preload("res://game/world/street_city_layout.gd")
 
-signal enter_city_requested(spawn_district: String)
+signal play_requested
+signal quick_continue_requested
+signal enter_city_requested(spawn_district: String) # Retained for legacy callers.
 signal open_garage_requested(selected_district: String)
 signal quit_requested
 
 var _selected_district: String = "hub"
+var _last_overlay_opener: Control = null
 
 @onready var safe_margin: MarginContainer = $SafeMargin
 @onready var menu_card: PanelContainer = $SafeMargin/LayoutSplit/LeftPane
 @onready var play_btn: Button = $SafeMargin/LayoutSplit/LeftPane/Margin/VBox/Actions/PlayButton
+@onready var quick_continue_btn: Button = $SafeMargin/LayoutSplit/LeftPane/Margin/VBox/Actions/QuickContinueButton
 @onready var garage_btn: Button = $SafeMargin/LayoutSplit/LeftPane/Margin/VBox/Actions/GarageButton
-@onready var district_option: OptionButton = $SafeMargin/LayoutSplit/LeftPane/Margin/VBox/DistrictRow/DistrictSelect
 @onready var settings_btn: Button = $SafeMargin/LayoutSplit/LeftPane/Margin/VBox/Actions/SettingsButton
 @onready var controls_btn: Button = $SafeMargin/LayoutSplit/LeftPane/Margin/VBox/Actions/ControlsButton
 @onready var quit_btn: Button = $SafeMargin/LayoutSplit/LeftPane/Margin/VBox/Actions/QuitButton
 
 @onready var info_title: Label = $SafeMargin/LayoutSplit/RightPane/Margin/VBox/InfoTitle
 @onready var info_body: Label = $SafeMargin/LayoutSplit/RightPane/Margin/VBox/InfoBody
+@onready var quick_continue_status_lbl: Label = $SafeMargin/LayoutSplit/RightPane/Margin/VBox/QuickContinueStatus
+@onready var equipped_vehicle_lbl: Label = $SafeMargin/LayoutSplit/RightPane/Margin/VBox/EquippedVehicleLabel
 
 @onready var settings_panel: PanelContainer = $OverlayCenter/SettingsPanel
 @onready var volume_slider: HSlider = $OverlayCenter/SettingsPanel/Margin/VBox/VolRow/VolSlider
@@ -48,16 +53,8 @@ func _ready() -> void:
 	settings_panel.visible = false
 	controls_panel.visible = false
 
-	district_option.clear()
-	for d_key in StreetCityLayout.BEACON_ORDER:
-		var d_info: Dictionary = StreetCityLayout.DISTRICTS.get(d_key, {})
-		var d_name := String(d_info.get("name", d_key))
-		var d_role := String(d_info.get("role", ""))
-		district_option.add_item("%s (%s)" % [d_name, d_role] if not d_role.is_empty() else d_name)
-	district_option.selected = 0
-	district_option.item_selected.connect(_on_district_selected)
-
-	play_btn.pressed.connect(func(): enter_city_requested.emit(_selected_district))
+	play_btn.pressed.connect(func(): play_requested.emit())
+	quick_continue_btn.pressed.connect(func(): quick_continue_requested.emit())
 	garage_btn.pressed.connect(func(): open_garage_requested.emit(_selected_district))
 	settings_btn.pressed.connect(_open_settings)
 	controls_btn.pressed.connect(_open_controls)
@@ -65,6 +62,8 @@ func _ready() -> void:
 
 	settings_close_btn.pressed.connect(_close_overlays)
 	controls_close_btn.pressed.connect(_close_overlays)
+
+	_wire_focus_chain()
 
 	lighting_option.clear()
 	lighting_option.add_item("Daylight")
@@ -88,8 +87,19 @@ func _ready() -> void:
 
 	_sync_settings_widgets()
 	_refresh_controls_body()
-	_on_district_selected(0)
 	_queue_focus_safe(play_btn)
+
+
+func _wire_focus_chain() -> void:
+	var btns: Array[Button] = [play_btn, quick_continue_btn, garage_btn, settings_btn, controls_btn, quit_btn]
+	for i in range(btns.size()):
+		var cur := btns[i]
+		if cur == null:
+			continue
+		if i > 0 and btns[i - 1] != null:
+			cur.focus_neighbor_top = btns[i - 1].get_path()
+		if i < btns.size() - 1 and btns[i + 1] != null:
+			cur.focus_neighbor_bottom = btns[i + 1].get_path()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -99,25 +109,33 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func set_selected_district(district_id: String) -> void:
-	var idx := DISTRICT_KEYS.find(district_id)
-	if idx < 0:
-		idx = 0
-	if district_option:
-		district_option.selected = idx
-	_on_district_selected(idx)
+	if DISTRICT_KEYS.has(district_id) or StreetCityLayout.DISTRICTS.has(district_id):
+		_selected_district = district_id
+	else:
+		_selected_district = "hub"
+
+
+func set_quick_continue_info(session_data: Dictionary) -> void:
+	if not quick_continue_status_lbl:
+		return
+	var has_saved := bool(session_data.get("has_saved_session", false))
+	var spawn_id := String(session_data.get("spawn_id", "hub")).strip_edges()
+	if has_saved and not spawn_id.is_empty():
+		var display_sp := spawn_id.replace("_", " ").capitalize()
+		quick_continue_status_lbl.text = "Quick Continue: %s (Free Roam — full save hooks arrive in H8-C)." % display_sp
+	else:
+		quick_continue_status_lbl.text = "Quick Continue: Downtown Hub (Free Roam fallback — no saved session yet)."
+
+
+func set_equipped_vehicle_name(vehicle_name: String) -> void:
+	if not equipped_vehicle_lbl:
+		return
+	var clean_name := vehicle_name.strip_edges()
+	equipped_vehicle_lbl.text = "Equipped Vehicle: %s" % (clean_name if not clean_name.is_empty() else "Vikas Street Sedan")
 
 
 func focus_entry_control(focus_garage: bool = false) -> void:
 	_queue_focus_safe(garage_btn if (focus_garage and garage_btn) else play_btn)
-
-
-func _on_district_selected(idx: int) -> void:
-	_selected_district = DISTRICT_KEYS[clampi(idx, 0, DISTRICT_KEYS.size() - 1)]
-	var d_info: Dictionary = StreetCityLayout.DISTRICTS.get(_selected_district, {})
-	var d_name := String(d_info.get("name", _selected_district))
-	var d_role := String(d_info.get("role", "Metropolitan District"))
-	info_title.text = "%s // %s" % [String(d_info.get("beacon_label", _selected_district.to_upper())), d_role.to_upper()]
-	info_body.text = "%s\n%s" % [d_name, String(d_info.get("summary", ""))]
 
 
 func _sync_settings_widgets() -> void:
@@ -196,10 +214,12 @@ static func _apply_deferred_focus(ctrl: Control) -> void:
 
 
 func _queue_focus_safe(ctrl: Control) -> void:
-	_apply_deferred_focus.bind(ctrl).call_deferred()
+	if ctrl != null:
+		_apply_deferred_focus.bind(ctrl).call_deferred()
 
 
 func _open_settings() -> void:
+	_last_overlay_opener = settings_btn
 	_sync_settings_widgets()
 	overlay_center.visible = true
 	controls_panel.visible = false
@@ -208,6 +228,7 @@ func _open_settings() -> void:
 
 
 func _open_controls() -> void:
+	_last_overlay_opener = controls_btn
 	_refresh_controls_body()
 	overlay_center.visible = true
 	settings_panel.visible = false
@@ -219,4 +240,4 @@ func _close_overlays() -> void:
 	overlay_center.visible = false
 	settings_panel.visible = false
 	controls_panel.visible = false
-	_queue_focus_safe(play_btn)
+	_queue_focus_safe(_last_overlay_opener if (_last_overlay_opener != null and is_instance_valid(_last_overlay_opener)) else play_btn)
