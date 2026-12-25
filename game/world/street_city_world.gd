@@ -33,6 +33,7 @@ const TrafficManagerScript := preload("res://game/traffic/traffic_manager.gd")
 const SkillScoreManagerScript := preload("res://game/skills/skill_score_manager.gd")
 const SkillHUDScript := preload("res://game/ui/skill_hud.gd")
 const RaceEventPanelScript := preload("res://game/ui/race_event_panel.gd")
+const MotorsportVisualKit := preload("res://game/world/motorsport_visual_kit.gd")
 const VEHICLE_SCENE := preload("res://game/vehicles/street_vehicle.tscn")
 
 signal return_to_menu_requested
@@ -995,50 +996,7 @@ func _spawn_paddock_event_trigger() -> void:
 		trig.add_child(cs)
 
 		var is_gp := (ev.category == "circuit")
-		var pad_mat := StandardMaterial3D.new()
-		pad_mat.albedo_color = Color(0.95, 0.24, 0.16, 0.40) if is_gp else Color(0.18, 0.72, 0.98, 0.36)
-		pad_mat.emission_enabled = true
-		pad_mat.emission = Color(0.98, 0.30, 0.16) if is_gp else Color(0.24, 0.76, 0.98)
-		pad_mat.emission_energy_multiplier = 1.5
-		pad_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		pad_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-
-		var pad_mi := MeshInstance3D.new()
-		pad_mi.name = "EventGroundPad"
-		var pad_cyl := CylinderMesh.new()
-		pad_cyl.top_radius = 6.2
-		pad_cyl.bottom_radius = 6.2
-		pad_cyl.height = 0.05
-		pad_cyl.material = pad_mat
-		pad_mi.mesh = pad_cyl
-		pad_mi.position = Vector3(0.0, 0.04, 0.0)
-		trig.add_child(pad_mi)
-
-		var pylon_mat := StandardMaterial3D.new()
-		pylon_mat.albedo_color = Color(0.98, 0.72, 0.16, 1.0) if is_gp else Color(0.32, 0.84, 0.98, 1.0)
-		pylon_mat.emission_enabled = true
-		pylon_mat.emission = pylon_mat.albedo_color
-		pylon_mat.emission_energy_multiplier = 1.9
-		for side_z in [-9.8, 9.8]:
-			var py := MeshInstance3D.new()
-			py.name = "EventPylon_L" if side_z < 0.0 else "EventPylon_R"
-			var bm := BoxMesh.new()
-			bm.size = Vector3(0.65, 4.2, 0.65)
-			bm.material = pylon_mat
-			py.mesh = bm
-			py.position = Vector3(0.0, 2.1, side_z)
-			trig.add_child(py)
-
-		var sign_lbl := Label3D.new()
-		sign_lbl.name = "EventBannerLabel"
-		sign_lbl.text = "%s  //  PRESS E — ENTER EVENT" % ev.display_name.to_upper()
-		sign_lbl.font_size = 38
-		sign_lbl.outline_size = 8
-		sign_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		sign_lbl.modulate = Color(1.0, 0.92, 0.56, 1.0) if is_gp else Color(0.72, 0.94, 1.0, 1.0)
-		sign_lbl.position = Vector3(0.0, 5.2, 0.0)
-		sign_lbl.visibility_range_end = 220.0
-		trig.add_child(sign_lbl)
+		MotorsportVisualKit.build_event_entry_tower(trig, is_gp, ev.display_name, not is_gp)
 
 		var captured_id := ev.event_id
 		trig.interacted.connect(func(_by: Node):
@@ -1063,9 +1021,11 @@ func _setup_race_system() -> void:
 	_spawn_ai_field(def, 1, 1)
 	_setup_route_guidance_visuals(def)
 	_spawn_paddock_event_trigger()
-	race_manager.countdown_tick.connect(func(_sec: int, text_str: String):
+	race_manager.countdown_tick.connect(func(sec: int, text_str: String):
 		if race_hud:
 			race_hud.show_countdown(text_str, 1.0 if text_str == "GO!" else 0.92)
+		if race_manager and race_manager._start_gate and is_instance_valid(race_manager._start_gate):
+			race_manager._start_gate.set_countdown_lights(sec, text_str)
 	)
 	race_manager.race_notice_requested.connect(func(msg: String):
 		if race_hud:
@@ -1099,6 +1059,8 @@ func _setup_race_system() -> void:
 			var active_def := race_manager.race_definition
 			var cat_lbl := "PRO CIRCUIT" if active_def.event_category == "circuit" else "STREET RACE"
 			race_hud.set_idle_preview(active_def.race_name, "%s // %d CARS" % [cat_lbl, _rivals.size() + 1])
+			if race_manager._start_gate and is_instance_valid(race_manager._start_gate):
+				race_manager._start_gate.set_countdown_lights(-1, "")
 		elif race_hud and not racing_now:
 			race_hud.hide_turn_guidance()
 			race_hud.set_wrong_way(false)

@@ -447,9 +447,9 @@ static func _populate_venue_features(chunk: Node3D, rect: Rect2, cx: float, cz: 
 		_add_box(chunk, "SF_PillarN", Vector3(0.55, 7.6, 0.55), Vector3(gx, 3.8, gz - 8.8), steel, true, 260.0)
 		_add_box(chunk, "SF_PillarS", Vector3(0.55, 7.6, 0.55), Vector3(gx, 3.8, gz + 8.8), steel, true, 260.0)
 		_add_box(chunk, "SF_Bridge", Vector3(1.6, 1.35, 18.6), Vector3(gx, 7.2, gz), steel, false, 260.0)
-		var red_light := _make_mat(Color(0.95, 0.14, 0.10, 1.0), 0.3, 0.0, false, Color(1.0, 0.12, 0.08), 2.2)
+		var dim_light := _make_mat(Color(0.14, 0.16, 0.19, 1.0), 0.28, 0.35)
 		for loff in [-4.0, -2.0, 0.0, 2.0, 4.0]:
-			_add_box(chunk, "StartLight", Vector3(0.4, 0.48, 0.48), Vector3(gx - 0.85, 6.2, gz + loff), red_light, false, 200.0)
+			_add_box(chunk, "StartLight", Vector3(0.4, 0.48, 0.48), Vector3(gx - 0.85, 6.2, gz + loff), dim_light, false, 200.0)
 		var white_m := _make_mat(Color(0.96, 0.96, 0.98, 1.0), 0.6, 0.0, true)
 		var black_m := _make_mat(Color(0.05, 0.06, 0.07, 1.0), 0.7, 0.0, true)
 		for ri in range(10):

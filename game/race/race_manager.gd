@@ -623,6 +623,8 @@ func abort_to_free_roam() -> void:
 	_sync_streamer_anchors(false)
 	_set_state(RaceState.IDLE)
 	_refresh_gate_visuals()
+	if _start_gate and is_instance_valid(_start_gate):
+		_start_gate.set_countdown_lights(-1, "")
 
 
 func notify_pause_changed(is_paused: bool) -> void:

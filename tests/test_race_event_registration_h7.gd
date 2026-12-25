@@ -28,6 +28,7 @@ func run(root: Window) -> Dictionary:
 
 	await _test_registry_and_panel_lifecycle(root)
 	await _test_input_priority_and_start_race(root)
+	await _test_context_aware_checkpoint_visibility(root)
 
 	return {
 		"suite": "RaceEventRegH7",
@@ -156,6 +157,89 @@ func _test_input_priority_and_start_race(root: Window) -> void:
 	veh.global_position = Vector3(-40.0, 0.02, -40.0)
 	world._process(0.016)
 	_assert(String(world.get("_nearby_event_id")).is_empty(), "Moving away from event zone must clear _nearby_event_id")
+
+	world.queue_free()
+	await root.get_tree().process_frame
+
+
+func _test_context_aware_checkpoint_visibility(root: Window) -> void:
+	var world := StreetCityWorldScene.instantiate()
+	root.add_child(world)
+	for _i in range(6):
+		await root.get_tree().process_frame
+
+	var rm := world.get("race_manager") as RaceManager
+	var start_gate: RaceCheckpoint = rm.get("_start_gate") as RaceCheckpoint
+	var gates: Array = rm.get("_checkpoints")
+
+	_assert(start_gate != null and start_gate._visual_root != null, "StartFinishGate must have _visual_root")
+	_assert(start_gate._col_shape != null and start_gate._col_shape.get_parent() == start_gate, "StartFinishGate CollisionShape3D must stay outside _visual_root")
+	_assert(gates.size() >= 3, "World must have at least 3 intermediate checkpoints for H7.2 visibility check")
+
+	# 1. FREE ROAM / IDLE: intermediate checkpoints hidden, StartFinishGate visible, collision active
+	_assert(rm.state == RaceManager.RaceState.IDLE, "Initial race state must be IDLE")
+	_assert(start_gate._visual_root.visible, "StartFinishGate must remain visible in IDLE Free Roam")
+	_assert(start_gate.monitoring and not start_gate._col_shape.disabled, "StartFinishGate collision must remain active in IDLE")
+	for g in gates:
+		var cp := g as RaceCheckpoint
+		_assert(cp._visual_root != null and not cp._visual_root.visible, "Intermediate %s must be hidden in IDLE Free Roam" % cp.name)
+		_assert(cp._col_shape != null and cp._col_shape.get_parent() == cp and not cp._col_shape.disabled, "Intermediate %s CollisionShape3D must stay active outside _visual_root" % cp.name)
+		_assert(cp.monitoring, "Intermediate %s Area3D monitoring must stay enabled in IDLE" % cp.name)
+
+	# 2. ACTIVE RACE (COUNTDOWN): CP0 = NEXT_TARGET (full arch), CP1 = UPCOMING_SECONDARY (no arch), others INACTIVE (hidden)
+	world.set("_event_panel_cooldown_until_ms", 0)
+	_assert(bool(world.open_race_event_panel("street_downtown")), "Opening street_downtown for H7.2 check must succeed")
+	await root.get_tree().process_frame
+	world._on_race_event_start_requested("street_downtown")
+	await root.get_tree().process_frame
+	gates = rm.get("_checkpoints")
+	start_gate = rm.get("_start_gate") as RaceCheckpoint
+	_assert(start_gate._visual_root.visible, "StartFinishGate must remain visible during COUNTDOWN/RACING")
+
+	var cp0 := gates[0] as RaceCheckpoint
+	_assert(cp0.get_visual_state() == RaceCheckpoint.VisualState.NEXT_TARGET, "CP1 must be NEXT_TARGET at race start")
+	_assert(cp0._visual_root.visible and cp0._top_bar.visible and cp0._top_led.visible and cp0._center_pod.visible and cp0._label_3d.visible, "NEXT_TARGET checkpoint must show full visual including overhead arch")
+
+	var cp1 := gates[1] as RaceCheckpoint
+	_assert(cp1.get_visual_state() == RaceCheckpoint.VisualState.UPCOMING_SECONDARY, "CP2 must be UPCOMING_SECONDARY at race start")
+	_assert(cp1._visual_root.visible, "UPCOMING_SECONDARY roadside indicator must be visible")
+	_assert(not cp1._top_bar.visible and not cp1._top_led.visible and not cp1._center_pod.visible and not cp1._label_3d.visible, "UPCOMING_SECONDARY intermediate checkpoint must hide overhead beam/LED/pod/label")
+
+	for i in range(2, gates.size()):
+		var cpi := gates[i] as RaceCheckpoint
+		_assert(cpi.get_visual_state() == RaceCheckpoint.VisualState.INACTIVE, "Distant %s must be INACTIVE" % cpi.name)
+		_assert(not cpi._visual_root.visible, "INACTIVE %s must be completely hidden" % cpi.name)
+		_assert(cpi.monitoring and not cpi._col_shape.disabled, "Hidden %s collision/monitoring must remain active" % cpi.name)
+
+	# 3. COMPLETED: intermediate checkpoints hidden again, StartFinishGate stays visible
+	rm.state = RaceManager.RaceState.RACING
+	rm._racers[0]["current_lap"] = rm.race_definition.total_laps
+	rm._racers[0]["next_checkpoint_idx"] = gates.size()
+	rm._handle_finish_gate_crossed(rm._racers[0])
+	await root.get_tree().process_frame
+	_assert(rm.state == RaceManager.RaceState.COMPLETED, "Crossing finish on final lap must transition to COMPLETED")
+	_assert(start_gate._visual_root.visible, "StartFinishGate must remain visible when COMPLETED")
+	for g in gates:
+		var cp := g as RaceCheckpoint
+		_assert(not cp._visual_root.visible, "Intermediate %s must be hidden when COMPLETED" % cp.name)
+
+	# 4. H7.2.1: abort_to_free_roam() immediately resets all 5 gantry countdown pods to dim (-1)
+	world.set("_event_panel_cooldown_until_ms", 0)
+	world._on_race_event_start_requested("gp_international")
+	await root.get_tree().process_frame
+	start_gate = rm.get("_start_gate") as RaceCheckpoint
+	_assert(start_gate != null, "GP StartFinishGate must exist after launch")
+	start_gate.set_countdown_lights(2, "2")
+	_assert(start_gate.get_countdown_light_state() == 2, "Countdown lights must reflect active countdown before abort")
+	rm.abort_to_free_roam()
+	await root.get_tree().process_frame
+	_assert(rm.state == RaceManager.RaceState.IDLE, "abort_to_free_roam() must transition state to IDLE")
+	_assert(start_gate.get_countdown_light_state() == -1, "abort_to_free_roam() must reset countdown light state to -1 (dim)")
+	var dim_mat := MotorsportVisualKit.mat_led_dim
+	_assert(start_gate._countdown_pods_front.size() == 5 and start_gate._countdown_pods_back.size() == 5, "Gantry must have 5 front and 5 back countdown pods")
+	for i in range(start_gate._countdown_pods_front.size()):
+		_assert(start_gate._countdown_pods_front[i].material_override == dim_mat, "Front pod %d must be dim after abort" % i)
+		_assert(start_gate._countdown_pods_back[i].material_override == dim_mat, "Back pod %d must be dim after abort" % i)
 
 	world.queue_free()
 	await root.get_tree().process_frame
