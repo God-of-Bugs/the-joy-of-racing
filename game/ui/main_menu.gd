@@ -122,7 +122,7 @@ func set_quick_continue_info(session_data: Dictionary) -> void:
 	var spawn_id := String(session_data.get("spawn_id", "hub")).strip_edges()
 	if has_saved and not spawn_id.is_empty():
 		var display_sp := spawn_id.replace("_", " ").capitalize()
-		quick_continue_status_lbl.text = "Quick Continue: %s (Free Roam — full save hooks arrive in H8-C)." % display_sp
+		quick_continue_status_lbl.text = "Quick Continue: %s (Free Roam)." % display_sp
 	else:
 		quick_continue_status_lbl.text = "Quick Continue: Downtown Hub (Free Roam fallback — no saved session yet)."
 

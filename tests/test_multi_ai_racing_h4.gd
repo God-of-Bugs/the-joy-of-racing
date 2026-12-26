@@ -120,6 +120,8 @@ func _test_event_registry() -> void:
 func _test_multi_ai_full_grid_standings_dnf_and_anchors(root: Node) -> void:
 	var world: Node = await _mount_city(root, "downtown")
 	_check(world.select_race_event("gp_international", 7, 2, 1, true), "Selects 8-car Nayagarh International GP event.")
+	_check(world.get_rival_count() == 0, "Event selection alone must NOT spawn AI rivals (H8-D).")
+	_check(world.spawn_active_event_ai_field() == 7, "Explicit race launch spawns 7 independent AI rivals.")
 	await root.get_tree().process_frame
 	await root.get_tree().physics_frame
 
@@ -210,6 +212,7 @@ func _test_event_transition_vehicle_reset(root: Node) -> void:
 func _test_auto_dnf_and_finish_grace_lifecycle(root: Node) -> void:
 	var world: Node = await _mount_city(root, "downtown")
 	_check(world.select_race_event("gp_international", 3, 1, 1, true), "Select GP event (1 lap, 3 AI) for auto-DNF tests.")
+	_check(world.spawn_active_event_ai_field() == 3, "Spawn 3 AI for auto-DNF tests.")
 	var rm: RaceManager = world.race_manager
 	rm.race_definition.dnf_timeout_sec = 4.0
 	rm.race_definition.post_player_finish_grace_sec = 5.0
@@ -306,6 +309,7 @@ func _test_auto_dnf_and_finish_grace_lifecycle(root: Node) -> void:
 func _test_post_finish_clearance_lifecycle(root: Node) -> void:
 	var world: Node = await _mount_city(root, "downtown")
 	_check(world.select_race_event("gp_international", 3, 1, 1, true), "Select GP event (1 lap, 3 AI) for finish-line clearance test.")
+	_check(world.spawn_active_event_ai_field() == 3, "Spawn 3 AI for finish-line clearance test.")
 	var rm: RaceManager = world.race_manager
 	rm.race_definition.post_player_finish_grace_sec = 20.0
 	var total_cps := rm._checkpoints.size()
@@ -398,7 +402,9 @@ func _test_post_finish_clearance_lifecycle(root: Node) -> void:
 	_check(rm.get_racer_clearance_state(String(ai3["id"])) == RaceManagerScript.ClearanceState.NONE, "Abort resets clearance_state to NONE.")
 
 	# Verify restart during active player clearing (moving finish) cancels override cleanly
-	_check(rm.restart_race(), "Restart succeeds after abort.")
+	# (Route through world._on_restart_race_requested() so the cleared AI field is restored before restart!)
+	world._on_restart_race_requested()
+	_check(rm.state == RaceManagerScript.RaceState.COUNTDOWN and world.get_rival_count() == 3, "Restart after abort restores AI field and starts countdown.")
 	rm._begin_racing()
 	var p_racer: Dictionary = rm._racers[0]
 	var p_veh := p_racer["vehicle"] as StreetVehicle
@@ -418,9 +424,11 @@ func _test_post_finish_clearance_lifecycle(root: Node) -> void:
 
 func _test_elevation_safe_ai_recovery_and_whiskers(root: Node) -> void:
 	var world: Node = await _mount_city(root, "downtown")
+	_check(world._rival_ai == null and world._rival_vehicle == null, "Downtown Free Roam boot has zero AI rivals (H8-D).")
+	_check(world.spawn_active_event_ai_field() == 1, "Explicit spawn creates 1 Downtown rival AI.")
 	var ai_node: RaceAIController = world._rival_ai
 	var ai_veh: StreetVehicle = world._rival_vehicle
-	_check(ai_node != null and ai_veh != null, "Downtown rival AI exists.")
+	_check(ai_node != null and ai_veh != null, "Downtown rival AI exists after race field spawn.")
 
 	# Build elevated synthetic waypoint sequence (Y = 12.5m) -> recovery MUST place Y = 12.62, NOT 0.10!
 	var elev_wps: Array[Dictionary] = [
@@ -442,6 +450,8 @@ func _test_event_switching_and_hud_maps(root: Node) -> void:
 	var world: Node = await _mount_city(root, "downtown")
 	_check(world.get_active_event_id() == "street_downtown", "Default boot event is street_downtown.")
 	_check(world.select_race_event("gp_international", 4, 2, 1, true), "Switch to GP event with 4 AI rivals.")
+	_check(world.get_rival_count() == 0, "Selecting GP event does not prematurely spawn rivals.")
+	_check(world.spawn_active_event_ai_field() == 4, "Explicit GP launch spawns 4 AI rivals.")
 	await root.get_tree().process_frame
 	_check(world.get_active_event_id() == "gp_international", "Active event updated to gp_international.")
 	_check(world._map_db.race_definition.race_id == "nayagarh_intl_gp_circuit", "WorldMapDatabase updated active race route to GP circuit.")
@@ -457,8 +467,9 @@ func _test_event_switching_and_hud_maps(root: Node) -> void:
 		await root.get_tree().process_frame
 		world.world_map.close_map()
 
-	# Switch back to Downtown street race cleanly
+	# Switch back to Downtown street race cleanly (clears previous GP AI field)
 	_check(world.select_race_event("street_downtown", 1, 3, 1, true), "Switch back to Downtown street race.")
-	_check(world.get_active_event_id() == "street_downtown" and world.get_rival_count() == 1, "Downtown street race restored cleanly.")
+	_check(world.get_active_event_id() == "street_downtown" and world.get_rival_count() == 0, "Downtown street race restored cleanly with 0 Free Roam rivals.")
+	_check(world.spawn_active_event_ai_field() == 1, "Spawning Downtown street race yields 1 rival.")
 
 	await _unmount_city(world, root)

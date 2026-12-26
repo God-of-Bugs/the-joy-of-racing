@@ -112,20 +112,28 @@ func _test_main_menu_and_mode_select(root: Window) -> void:
 	var first_btn: Button = mode_screen.get_mode_button("city_free_roam")
 	_check(first_btn != null and not first_btn.focus_neighbor_right.is_empty() and not first_btn.focus_neighbor_bottom.is_empty(), "ModeSelect cards expose keyboard/gamepad 2D focus neighbors")
 
-	# 4. Selecting each category calls GameMain.show_world_select(mode_category) & shows honest H8-C pending notice
-	var unavail_hits: Array[String] = []
-	game_main.navigation_route_unavailable.connect(func(r: String): unavail_hits.append(r))
+	# 4. Selecting each category transitions cleanly to World Select (H8-C) without duplicates
 	for mid in expected_modes:
+		game_main.show_mode_select()
+		await root.get_tree().process_frame
+		mode_screen = game_main._active_child as Control
 		var mbtn: Button = mode_screen.get_mode_button(mid)
 		_check(mbtn != null, "Button exists for mode '%s'" % mid)
 		mbtn.pressed.emit()
 		await root.get_tree().process_frame
 		_check(game_main.get_selected_mode_category() == mid, "Selecting '%s' passes category to GameMain.show_world_select()" % mid)
-		_check(game_main.current_state == game_main.AppState.MODE_SELECT, "Selecting '%s' stays safely on MODE_SELECT before H8-C" % mid)
-		_check(String(mode_screen.get_status_message()).to_upper().contains("UNAVAILABLE"), "ModeSelect shows honest unavailable notice for '%s'" % mid)
-	_check(unavail_hits.size() == 4, "Each mode selection cleanly emitted world_select unavailable signal")
+		_check(game_main.current_state == game_main.AppState.WORLD_SELECT, "Selecting '%s' enters WORLD_SELECT (H8-C)" % mid)
+		_check(game_main.scene_host.get_child_count() == 1, "Single active child after entering WORLD_SELECT for '%s'" % mid)
 
-	# 5. Back / ESC navigation returns to Main Menu cleanly
+	# 5. Back / ESC navigation returns World Select -> Mode Select -> Main Menu cleanly
+	var ws_ctrl := game_main._active_child as Control
+	var esc_ws := InputEventAction.new()
+	esc_ws.action = "ui_cancel"
+	esc_ws.pressed = true
+	ws_ctrl._unhandled_input(esc_ws)
+	await root.get_tree().process_frame
+	_check(game_main.current_state == game_main.AppState.MODE_SELECT, "ESC on WorldSelect returns to MODE_SELECT")
+	mode_screen = game_main._active_child as Control
 	var esc_mode := InputEventAction.new()
 	esc_mode.action = "ui_cancel"
 	esc_mode.pressed = true

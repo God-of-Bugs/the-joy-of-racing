@@ -182,12 +182,13 @@ func _test_gamemain_entry_points_and_h7_integrity(root: Window) -> void:
 	var unavailable_routes: Array[String] = []
 	game_main.navigation_route_unavailable.connect(func(r: String): unavailable_routes.append(r))
 
-	# Entry points: Mode Select wired in H8-B; World Select remains safely pending for H8-C
+	# Entry points: Mode Select (H8-B) and World Select (H8-C) are both live
 	_check(bool(game_main.show_mode_select()), "show_mode_select() opens ModeSelectScreen (H8-B)")
 	_check(game_main.current_state == game_main.AppState.MODE_SELECT, "GameMain transitions to MODE_SELECT")
-	_check(not bool(game_main.show_world_select("street_race")), "show_world_select() returns false cleanly before H8-C UI")
-	_check(game_main.get_selected_mode_category() == "street_race", "show_world_select() stores selected mode category")
-	_check(unavailable_routes == ["world_select"], "Pending world_select emits navigation_route_unavailable signal cleanly")
+	_check(bool(game_main.show_world_select("city_street_racing")), "show_world_select() opens WorldSelectScreen (H8-C)")
+	_check(game_main.current_state == game_main.AppState.WORLD_SELECT, "GameMain transitions to WORLD_SELECT")
+	_check(game_main.get_selected_mode_category() == "city_street_racing", "show_world_select() stores selected mode category")
+	_check(unavailable_routes.is_empty(), "No unavailable route signals for live H8-B/H8-C screens")
 	game_main.show_main_menu()
 	await root.get_tree().process_frame
 	_check(game_main.current_state == game_main.AppState.MAIN_MENU, "GameMain returns cleanly to MAIN_MENU")

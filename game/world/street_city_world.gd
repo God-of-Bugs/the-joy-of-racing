@@ -56,11 +56,14 @@ var vehicle: StreetVehicle = null
 var _initial_district: String = "hub"
 var _launch_context: LaunchContextScript = null
 var _last_launch_resolution: Dictionary = {}
+var _last_persisted_session_key: String = ""
 var _active_beacon_idx: int = 1 # Start compass guiding toward Downtown Race Grid
 var _last_zone_name: String = ""
 var _rival_vehicle: StreetVehicle = null
 var _rival_ai: RaceAIController = null
 var _rivals: Array[Dictionary] = []
+var _pending_ai_difficulty: int = 1
+var _clearing_ai_field: bool = false
 var _event_registry: RaceEventRegistry = null
 var _active_event_id: String = RaceEventRegistry.DEFAULT_EVENT_ID
 var _paddock_trigger: StreetInteractable = null
@@ -150,8 +153,9 @@ func _ready() -> void:
 		pause_menu.warp_requested.connect(_on_warp_requested)
 		pause_menu.restart_race_requested.connect(_on_restart_race_requested)
 		pause_menu.pause_toggled.connect(_on_pause_toggled)
-		pause_menu.return_to_menu_requested.connect(func(): return_to_menu_requested.emit())
+		pause_menu.return_to_menu_requested.connect(_on_return_to_menu_requested)
 		pause_menu.quit_requested.connect(func():
+			persist_safe_session_on_exit()
 			StreetSettings.save_settings()
 			get_tree().quit(0)
 		)
@@ -192,9 +196,46 @@ func _apply_launch_context_on_boot() -> void:
 	var d_info: Dictionary = _region_registry.get_spawn_info(eff_ctx.spawn_id, eff_ctx.region_id) if _region_registry else {}
 	if d_info.is_empty():
 		d_info = StreetCityLayout.DISTRICTS.get(eff_ctx.spawn_id, StreetCityLayout.DISTRICTS["hub"])
-	PlayerProfileScript.set_last_session(eff_ctx.region_id, eff_ctx.spawn_id, vehicle != null and vehicle.is_occupied)
+	persist_safe_free_roam_session(eff_ctx.region_id, eff_ctx.spawn_id, vehicle != null and vehicle.is_occupied)
 	if city_hud:
 		city_hud.show_notice("NAYAGARH // %s" % String(d_info.get("summary", d_info.get("name", ""))), 4.5)
+
+
+## Persists a valid Free Roam spawn only when state is safely IDLE and not inside Garage/Event overlays.
+## Avoids redundant disk writes when the (region, spawn, in_vehicle) tuple has not changed.
+func persist_safe_free_roam_session(region_id: String, spawn_id: String, in_vehicle: bool, force_write: bool = false) -> bool:
+	if _garage_open or _event_panel_open:
+		return false
+	if race_manager != null and race_manager.state != RaceManager.RaceState.IDLE:
+		return false
+	if _region_registry == null:
+		return false
+	var reg := _region_registry.get_region(region_id)
+	if reg == null or reg.get_spawn(spawn_id) == null:
+		return false
+	var key := "%s|%s|%d" % [region_id, spawn_id, 1 if in_vehicle else 0]
+	if not force_write and key == _last_persisted_session_key:
+		return false
+	var saved_ok := PlayerProfileScript.save_last_session(region_id, spawn_id, in_vehicle, "")
+	if saved_ok:
+		_last_persisted_session_key = key
+	return saved_ok
+
+
+func persist_safe_session_on_exit() -> bool:
+	if _garage_open or _event_panel_open:
+		return false
+	if race_manager != null and race_manager.state != RaceManager.RaceState.IDLE:
+		return false
+	if _region_registry == null:
+		return false
+	var cur_reg := _region_registry.get_region(_active_region_id)
+	if cur_reg == null:
+		return false
+	var sp_id := _initial_district if cur_reg.get_spawn(_initial_district) != null else cur_reg.default_spawn_id
+	if sp_id.is_empty() or cur_reg.get_spawn(sp_id) == null:
+		return false
+	return persist_safe_free_roam_session(cur_reg.region_id, sp_id, vehicle != null and vehicle.is_occupied, false)
 
 
 func _spawn_player_vehicle_from_profile() -> bool:
@@ -526,6 +567,7 @@ func _exit_tree() -> void:
 		_garage_open = false
 		if is_inside_tree() and get_tree():
 			get_tree().paused = false
+	clear_ai_field()
 	StreetInput.clear_virtual_sources_if_owner(get_instance_id())
 	_region_registry = null
 	_last_vel_source = null
@@ -694,7 +736,7 @@ func _process(_delta: float) -> void:
 			_paddock_prompt_shown = false
 			if race_hud and race_manager and race_manager.state == RaceManager.RaceState.IDLE and _active_event_id == "street_downtown":
 				var active_def := race_manager.race_definition
-				race_hud.set_idle_preview(active_def.race_name, "STREET RACE // %d CARS" % (_rivals.size() + 1))
+				race_hud.set_idle_preview(active_def.race_name, "STREET RACE // %d CARS" % _get_configured_total_cars(active_def))
 
 	var has_rival := (_rival_vehicle != null and is_instance_valid(_rival_vehicle))
 	var rival_pos := _rival_vehicle.global_position if has_rival else Vector3.ZERO
@@ -830,6 +872,51 @@ func get_rival_count() -> int:
 	return _rivals.size()
 
 
+func _get_configured_total_cars(def: RaceDefinition) -> int:
+	if def == null:
+		return 1
+	var max_slots := maxi(1, def.grid_slots.size() - 1) if not def.grid_slots.is_empty() else 1
+	var eff_ai := clampi(def.default_ai_count, 1, mini(7, max_slots))
+	return eff_ai + 1
+
+
+## Deterministically removes and frees all spawned race opponent vehicles without affecting
+## the player vehicle or civilian traffic. Safe to call repeatedly.
+func clear_ai_field() -> void:
+	if _clearing_ai_field:
+		return
+	_clearing_ai_field = true
+	var to_free := _rivals.duplicate()
+	_rivals.clear()
+	_rival_vehicle = null
+	_rival_ai = null
+	var seen_ids: Dictionary = {}
+	for rv_entry: Dictionary in to_free:
+		var old_v := rv_entry.get("vehicle") as Node
+		if old_v == null or not is_instance_valid(old_v) or old_v == vehicle:
+			continue
+		var oid := old_v.get_instance_id()
+		if seen_ids.has(oid):
+			continue
+		seen_ids[oid] = true
+		if old_v.get_parent() == self:
+			remove_child(old_v)
+		old_v.queue_free()
+	if race_manager and is_instance_valid(race_manager):
+		race_manager.clear_ai_racers()
+	_clearing_ai_field = false
+
+
+## Spawns the AI field configured for the currently selected race definition.
+## Intended exclusively for race launch (START RACE) and explicit race-lifecycle tests.
+func spawn_active_event_ai_field() -> int:
+	if not race_manager or not race_manager.race_definition:
+		return 0
+	var rdef := race_manager.race_definition
+	_spawn_ai_field(rdef, rdef.default_ai_count, _pending_ai_difficulty)
+	return _rivals.size()
+
+
 func select_race_event(event_id: String, ai_count_override: int = -1, lap_override: int = -1, difficulty_override: int = -1, warp_to_start: bool = true) -> bool:
 	if not _event_registry or not race_manager:
 		return false
@@ -845,11 +932,12 @@ func select_race_event(event_id: String, ai_count_override: int = -1, lap_overri
 		return false
 
 	_active_event_id = ev.event_id
+	_pending_ai_difficulty = difficulty_override if difficulty_override >= 0 else ev.difficulty
+	clear_ai_field()
 	if streamer and streamer.has_method("prewarm_region_sync") and not rdef.region_id.is_empty():
 		streamer.prewarm_region_sync(rdef.region_id)
 
 	race_manager.switch_race_definition(rdef)
-	_spawn_ai_field(rdef, rdef.default_ai_count, difficulty_override if difficulty_override >= 0 else ev.difficulty)
 	_setup_route_guidance_visuals(rdef)
 
 	if _map_db:
@@ -859,8 +947,9 @@ func select_race_event(event_id: String, ai_count_override: int = -1, lap_overri
 		if world_map:
 			world_map.set_map_database(_map_db)
 
+	var total_cars := _get_configured_total_cars(rdef)
 	if race_hud:
-		var mode_txt := "%s // %d CARS" % [("PRO CIRCUIT" if ev.category == "circuit" else "STREET RACE"), _rivals.size() + 1]
+		var mode_txt := "%s // %d CARS" % [("PRO CIRCUIT" if ev.category == "circuit" else "STREET RACE"), total_cars]
 		race_hud.set_idle_preview(rdef.race_name, mode_txt)
 
 	if warp_to_start and vehicle and is_instance_valid(vehicle):
@@ -873,7 +962,7 @@ func select_race_event(event_id: String, ai_count_override: int = -1, lap_overri
 			player.velocity = Vector3.ZERO
 		_update_active_region(start_xf.origin)
 	if city_hud:
-		city_hud.show_notice("EVENT // %s (%d Cars)" % [rdef.race_name, _rivals.size() + 1], 3.5)
+		city_hud.show_notice("EVENT // %s (%d Cars)" % [rdef.race_name, total_cars], 3.5)
 	return true
 
 
@@ -933,7 +1022,9 @@ func _on_race_event_start_requested(event_id: String) -> void:
 	if ok:
 		if vehicle and player and not vehicle.is_occupied:
 			vehicle.enter_vehicle(player)
-		race_manager.start_race(true)
+		spawn_active_event_ai_field()
+		if not race_manager.start_race(true):
+			clear_ai_field()
 
 
 func _suspend_world_for_event_panel() -> void:
@@ -1064,11 +1155,12 @@ func _setup_race_system() -> void:
 	_event_registry = RaceEventRegistry.create_default_registry()
 	var default_ev: RaceEventDefinition = _event_registry.get_default_event()
 	_active_event_id = default_ev.event_id if default_ev else "street_downtown"
+	_pending_ai_difficulty = default_ev.difficulty if default_ev else 1
 	var def: RaceDefinition = default_ev.build_configured_race_definition() if default_ev else RaceDefinition.create_downtown_circuit()
 	race_manager.auto_start_on_gate_idle = false
 	race_manager.setup(def, vehicle as StreetVehicle, player as StreetPlayer, streamer)
-	# Default Downtown boot keeps 1 rival for instant parity with H2-D.2/H3 tests while supporting up to 7!
-	_spawn_ai_field(def, 1, 1)
+	if not race_manager.ai_cleanup_requested.is_connected(clear_ai_field):
+		race_manager.ai_cleanup_requested.connect(clear_ai_field)
 	_setup_route_guidance_visuals(def)
 	_spawn_paddock_event_trigger()
 	race_manager.countdown_tick.connect(func(sec: int, text_str: String):
@@ -1105,10 +1197,12 @@ func _setup_race_system() -> void:
 			pause_menu.set_race_active(racing_now)
 		if _route_guidance_visuals and is_instance_valid(_route_guidance_visuals):
 			_route_guidance_visuals.set_race_visible(racing_now)
-		if race_hud and new_state == RaceManager.RaceState.IDLE:
-			var active_def := race_manager.race_definition
-			var cat_lbl := "PRO CIRCUIT" if active_def.event_category == "circuit" else "STREET RACE"
-			race_hud.set_idle_preview(active_def.race_name, "%s // %d CARS" % [cat_lbl, _rivals.size() + 1])
+		if new_state == RaceManager.RaceState.IDLE:
+			clear_ai_field()
+			if race_hud:
+				var active_def := race_manager.race_definition
+				var cat_lbl := "PRO CIRCUIT" if active_def.event_category == "circuit" else "STREET RACE"
+				race_hud.set_idle_preview(active_def.race_name, "%s // %d CARS" % [cat_lbl, _get_configured_total_cars(active_def)])
 			if race_manager._start_gate and is_instance_valid(race_manager._start_gate):
 				race_manager._start_gate.set_countdown_lights(-1, "")
 		elif race_hud and not racing_now:
@@ -1116,7 +1210,7 @@ func _setup_race_system() -> void:
 			race_hud.set_wrong_way(false)
 	)
 	if race_hud:
-		race_hud.set_idle_preview(def.race_name, "STREET RACE // %d CARS" % (_rivals.size() + 1))
+		race_hud.set_idle_preview(def.race_name, "STREET RACE // %d CARS" % _get_configured_total_cars(def))
 		race_hud.restart_requested.connect(_on_restart_race_requested)
 		race_hud.free_roam_requested.connect(func():
 			if race_manager:
@@ -1135,17 +1229,7 @@ func _setup_route_guidance_visuals(def: RaceDefinition) -> void:
 
 
 func _spawn_ai_field(def: RaceDefinition, ai_count: int = 1, base_difficulty: int = 1) -> void:
-	for rv_entry: Dictionary in _rivals:
-		var old_v := rv_entry.get("vehicle") as Node
-		if old_v and is_instance_valid(old_v):
-			if old_v.get_parent() == self:
-				remove_child(old_v)
-			old_v.queue_free()
-	_rivals.clear()
-	_rival_vehicle = null
-	_rival_ai = null
-	if race_manager:
-		race_manager.clear_ai_racers()
+	clear_ai_field()
 
 	# Preserve H2-D.2 rule: AI rival(s) match class independently & NEVER read PlayerProfile selection.
 	var ai_veh_id := "vikas_street_sedan"
@@ -1204,7 +1288,14 @@ func _on_restart_race_requested() -> void:
 	if race_hud:
 		race_hud.hide_results()
 	if race_manager:
+		if _rivals.is_empty():
+			spawn_active_event_ai_field()
 		race_manager.restart_race()
+
+
+func _on_return_to_menu_requested() -> void:
+	persist_safe_session_on_exit()
+	return_to_menu_requested.emit()
 
 
 func _on_pause_toggled(is_paused: bool) -> void:
@@ -1252,5 +1343,11 @@ func warp_to_district(district_id: String, is_boot: bool = false) -> void:
 		if vehicle:
 			vehicle.reset_motion_and_camera_at(Transform3D(Basis.IDENTITY, spawn_c))
 
-	if not is_boot and city_hud:
-		city_hud.show_notice("ARRIVED // %s" % String(d["name"]), 2.8)
+	if not is_boot:
+		if not _active_region_id.is_empty() and _region_registry != null:
+			var r_cur := _region_registry.get_region(_active_region_id)
+			if r_cur != null and r_cur.get_spawn(district_id) != null:
+				_initial_district = district_id
+				persist_safe_free_roam_session(r_cur.region_id, district_id, vehicle != null and vehicle.is_occupied)
+		if city_hud:
+			city_hud.show_notice("ARRIVED // %s" % String(d["name"]), 2.8)

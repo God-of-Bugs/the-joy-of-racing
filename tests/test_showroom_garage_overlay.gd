@@ -279,10 +279,10 @@ func _test_overlay_suspension_and_cancel_preserves_state(root: Window) -> void:
 	_check(minimap_hud == null or minimap_hud.visible, "MinimapHUD should be visible after closing Garage")
 	_check(player == null or bool(player.control_enabled), "StreetPlayer control should be restored after closing Garage")
 
-	# Cancel must preserve exact car instance, world position, AI, RaceManager ref, and GPS.
+	# Cancel must preserve exact car instance, world position, zero Free Roam AI, RaceManager ref, and GPS.
 	_check(world.vehicle == car_before, "Cancelling Garage must keep exact same player vehicle instance")
 	_check(is_instance_valid(car_before) and car_before.global_position.distance_to(car_pos_before) < 0.05, "Cancelling Garage must not move the player vehicle")
-	_check(world.get_node_or_null("RivalVehicle") == ai_before, "Cancelling Garage must keep AI rival untouched")
+	_check(world.get_node_or_null("RivalVehicle") == ai_before and ai_before == null, "Free Roam Garage cancel must keep zero race AI rivals")
 	_check(race_mgr != null and race_mgr._vehicle == car_before, "RaceManager player reference must stay bound to existing vehicle after cancel")
 	_check(bool(world._wp_active) and world._wp_name == "Downtown Ave", "Cancelling Garage must preserve active GPS waypoint")
 	_check(_count_player_vehicles(world).size() == 1, "Exactly one player vehicle must exist after cancel")
@@ -326,10 +326,9 @@ func _test_confirm_replaces_vehicle_and_updates_race_manager(root: Window) -> vo
 	)
 	_check(new_car != null and new_car.name == &"StreetVehicle", "Replacement node must retain StreetVehicle name")
 	_check(new_car != null and new_car.get("vehicle_definition") != null and new_car.vehicle_definition.vehicle_id == "nayagarh_gt_coupe", "Replacement vehicle must carry nayagarh_gt_coupe definition")
-	_check(ai_car != null and is_instance_valid(ai_car) and world.get_node_or_null("RivalVehicle") == ai_car, "AI rival instance must remain alive and independent")
-	_check(ai_car != null and ai_car.scene_file_path == "res://game/vehicles/street_vehicle.tscn" and bool(ai_car.ai_controlled), "AI rival must remain independent original street_vehicle.tscn")
+	_check(ai_car == null and world.get_node_or_null("RivalVehicle") == null, "Free Roam Garage confirmation must keep zero race AI rivals")
 	_check(race_mgr != null and race_mgr._vehicle == new_car, "RaceManager._vehicle must update to replacement player vehicle")
-	_check(race_mgr != null and race_mgr._racers.size() >= 2 and race_mgr._racers[0].get("vehicle") == new_car, "RaceManager player racer entry must point to replacement player vehicle")
+	_check(race_mgr != null and race_mgr._racers.size() == 1 and race_mgr._racers[0].get("vehicle") == new_car, "RaceManager player racer entry must point to replacement player vehicle with 0 AI in Free Roam")
 	_check(_count_player_vehicles(world).size() == 1, "Only one player vehicle should exist after replacement")
 	if streamer_node != null:
 		_check(streamer_node.get_child_count() == chunk_count_before, "City chunks must stay preserved across Garage overlay cycle")

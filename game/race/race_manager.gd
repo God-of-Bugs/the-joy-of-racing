@@ -39,6 +39,7 @@ signal racer_dnf(racer_id: String, racer_name: String, reason: String)
 signal race_completed(results: Dictionary)
 signal race_restarted
 signal race_notice_requested(message: String)
+signal ai_cleanup_requested
 
 @export var race_definition: RaceDefinition = null
 @export var auto_start_on_gate_idle: bool = true
@@ -617,10 +618,10 @@ func abort_to_free_roam() -> void:
 		if veh:
 			veh.set_finish_clearance_inputs(false)
 			veh.race_controls_locked = false
-			if not bool(r["is_player"]):
-				_place_vehicle_at_transform(veh, race_definition.get_grid_slot(int(r["grid_slot"])))
+	clear_ai_racers()
 	_start_cooldown_until_ms = Time.get_ticks_msec() + int(roundf(race_definition.start_retrigger_cooldown * 1000.0)) if race_definition else 0
 	_sync_streamer_anchors(false)
+	ai_cleanup_requested.emit()
 	_set_state(RaceState.IDLE)
 	_refresh_gate_visuals()
 	if _start_gate and is_instance_valid(_start_gate):

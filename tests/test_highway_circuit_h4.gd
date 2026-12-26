@@ -223,7 +223,8 @@ func _test_all_three_vehicles_on_gp_circuit(root: Node) -> void:
 
 		_check(world.select_race_event("gp_international", 3, 1, 1, true), "Vehicle '%s' enters GP circuit event cleanly." % vid)
 		_check(world.vehicle.vehicle_definition.vehicle_id == vid, "Player retains selected '%s' on GP circuit." % vid)
-		_check(world.get_rival_count() == 3, "AI field spawns independently alongside '%s'." % vid)
+		_check(world.get_rival_count() == 0, "Event selection leaves 0 AI rivals before START (H8-D).")
+		_check(world.spawn_active_event_ai_field() == 3, "AI field spawns independently alongside '%s' on launch." % vid)
 
 		await _unmount_city(world, root)
 
@@ -309,11 +310,14 @@ func _test_h41_end_to_end_connectivity_and_event_access(root: Node) -> void:
 	veh._forward_speed = 18.0
 	_check(not world.try_activate_paddock_event(), "H4.1: High-speed pass-through does not accidentally trigger GP event.")
 
-	# Stopped/slow player at paddock gate launches gp_international (8 cars, countdown ready!)
+	# Stopped/slow player at paddock gate configures gp_international (8 cars on START!)
 	veh._forward_speed = 0.0
 	_check(world.try_activate_paddock_event(), "H4.1: Stopped player at visible GP gate launches gp_international.")
-	_check(world.get_active_event_id() == "gp_international" and world.get_rival_count() == 7, "H4.1: GP event spawns 7 independent AI rivals (8 total cars).")
+	_check(world.get_active_event_id() == "gp_international" and world.get_rival_count() == 0, "H4.1/H8-D: Event configuration leaves 0 AI before race start.")
+	_check(world.spawn_active_event_ai_field() == 7, "H4.1: GP event spawns 7 independent AI rivals on START (8 total cars).")
 	_check(world.race_manager.start_race(), "H4.1: Player can immediately start 8-car GP race countdown.")
 	world.race_manager.abort_to_free_roam()
+	await root.get_tree().process_frame
+	_check(world.get_rival_count() == 0, "H8-D: Aborting GP race despawns all 7 AI rivals.")
 
 	await _unmount_city(world, root)

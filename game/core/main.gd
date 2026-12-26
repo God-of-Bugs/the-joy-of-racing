@@ -15,6 +15,7 @@ const WorldRegionRegistryScript := preload("res://game/world/regions/world_regio
 const RaceEventRegistryScript := preload("res://game/race/race_event_registry.gd")
 const MAIN_MENU_SCENE := preload("res://game/ui/main_menu.tscn")
 const MODE_SELECT_SCRIPT := preload("res://game/ui/mode_select_screen.gd")
+const WORLD_SELECT_SCRIPT := preload("res://game/ui/world_select_screen.gd")
 const GARAGE_SCENE := preload("res://game/ui/garage_screen.tscn")
 const STREET_CITY_SCENE_PATH := "res://game/world/street_city.tscn"
 
@@ -138,14 +139,36 @@ func show_mode_select() -> bool:
 	return true
 
 
-## H8-C will mount WorldSelectScreen here; until then, reports honestly without faking destinations.
+## H8-C World Select entry point. Prevents duplicate screen instances and never loads 3D regions.
 func show_world_select(mode_category: String = "") -> bool:
 	_ensure_registries()
-	_selected_mode_category = mode_category.strip_edges()
-	if current_state == AppState.MODE_SELECT and _active_child != null and is_instance_valid(_active_child) and _active_child.has_method("show_unavailable_notice"):
-		_active_child.show_unavailable_notice(_selected_mode_category)
-	navigation_route_unavailable.emit("world_select")
-	return false
+	var clean_cat := mode_category.strip_edges()
+	if not ["city_free_roam", "city_street_racing", "gp_motorsport", "explore_regions"].has(clean_cat):
+		clean_cat = "city_free_roam"
+	_selected_mode_category = clean_cat
+
+	if current_state == AppState.WORLD_SELECT and _active_child != null and is_instance_valid(_active_child):
+		if _active_child.has_method("configure"):
+			_active_child.configure(clean_cat, _region_registry, _event_registry)
+		return true
+
+	_clear_active_child()
+	current_state = AppState.WORLD_SELECT
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+	var screen := WORLD_SELECT_SCRIPT.new()
+	if screen.has_method("configure"):
+		screen.configure(clean_cat, _region_registry, _event_registry)
+	scene_host.add_child(screen)
+	if screen is Control:
+		(screen as Control).set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_active_child = screen
+
+	if screen.has_signal("destination_selected"):
+		screen.destination_selected.connect(launch_world)
+	if screen.has_signal("back_requested"):
+		screen.back_requested.connect(show_mode_select)
+	return true
 
 
 func show_garage() -> void:
@@ -228,5 +251,7 @@ func _on_open_garage_requested(selected_district: String) -> void:
 
 
 func _on_quit_requested() -> void:
+	if current_state == AppState.STREET_CITY and _active_child != null and is_instance_valid(_active_child) and _active_child.has_method("persist_safe_session_on_exit"):
+		_active_child.persist_safe_session_on_exit()
 	StreetSettings.save_settings()
 	get_tree().quit(0)

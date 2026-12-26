@@ -18,6 +18,7 @@ const TestH62RaceCollisions := preload("res://tests/test_h62_race_collisions.gd"
 const TestRaceEventRegH7 := preload("res://tests/test_race_event_registration_h7.gd")
 const TestH8ALaunchArch := preload("res://tests/test_h8a_launch_architecture.gd")
 const TestH8BMenuModeSelect := preload("res://tests/test_h8b_main_menu_mode_select.gd")
+const TestH8CWorldSelectQC := preload("res://tests/test_h8c_world_select_quick_continue.gd")
 
 
 func _initialize() -> void:
@@ -43,6 +44,7 @@ func _run_all() -> void:
 		TestRaceEventRegH7.new(),
 		TestH8ALaunchArch.new(),
 		TestH8BMenuModeSelect.new(),
+		TestH8CWorldSelectQC.new(),
 	]
 
 	var total_passed := 0

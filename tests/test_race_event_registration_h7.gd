@@ -7,6 +7,9 @@ extends RefCounted
 const StreetCityWorldScene := preload("res://game/world/street_city.tscn")
 const RaceEventPanel := preload("res://game/ui/race_event_panel.gd")
 const RaceManager := preload("res://game/race/race_manager.gd")
+const LaunchContextScript := preload("res://game/core/launch_context.gd")
+const GameMainScene := preload("res://game/core/main.tscn")
+const PlayerProfileScript := preload("res://game/core/player_profile.gd")
 
 var _passed := 0
 var _failed := 0
@@ -29,6 +32,7 @@ func run(root: Window) -> Dictionary:
 	await _test_registry_and_panel_lifecycle(root)
 	await _test_input_priority_and_start_race(root)
 	await _test_context_aware_checkpoint_visibility(root)
+	await _test_h8d_opponent_lifecycle(root)
 
 	return {
 		"suite": "RaceEventRegH7",
@@ -242,4 +246,139 @@ func _test_context_aware_checkpoint_visibility(root: Window) -> void:
 		_assert(start_gate._countdown_pods_back[i].material_override == dim_mat, "Back pod %d must be dim after abort" % i)
 
 	world.queue_free()
+	await root.get_tree().process_frame
+
+
+func _count_scene_rivals(world: Node) -> int:
+	var n := 0
+	for c in world.get_children():
+		if c is StreetVehicle and (c as StreetVehicle).ai_controlled:
+			n += 1
+	return n
+
+
+func _count_registered_ai(rm: RaceManager) -> int:
+	var n := 0
+	for r in rm._racers:
+		if not bool(r.get("is_player", false)):
+			n += 1
+	return n
+
+
+func _test_h8d_opponent_lifecycle(root: Window) -> void:
+	# 1. Fresh Downtown Free Roam -> zero opponents & accurate "2 CARS" preview (never "1 CARS")
+	var world := StreetCityWorldScene.instantiate()
+	root.add_child(world)
+	for _i in range(6):
+		await root.get_tree().process_frame
+	var rm := world.get("race_manager") as RaceManager
+	var veh := world.get("vehicle") as StreetVehicle
+	var player := world.get("player") as CharacterBody3D
+	var tm: Node = world.get("traffic_manager")
+	var race_hud: Node = world.get("race_hud")
+	_assert(world.get("_rivals").is_empty() and world.get("_rival_vehicle") == null and world.get("_rival_ai") == null, "H8-D #1: Fresh Downtown Free Roam must have zero rival refs")
+	_assert(_count_scene_rivals(world) == 0, "H8-D #1: Fresh Downtown Free Roam must have 0 AI nodes in SceneTree")
+	_assert(_count_registered_ai(rm) == 0 and rm._racers.size() == 1, "H8-D #1: RaceManager must track only player in Free Roam")
+	if race_hud and race_hud.get("lap_lbl"):
+		var preview_txt: String = String(race_hud.get("lap_lbl").text)
+		_assert(preview_txt.contains("2 CARS") and not preview_txt.contains("1 CARS"), "H8-D #1: IDLE preview must show configured '2 CARS', got '%s'" % preview_txt)
+
+	# 4 & 5. Open & Cancel EventPanel -> zero opponents
+	_assert(bool(world.open_race_event_panel("gp_international")), "H8-D #4: Open GP EventPanel succeeds")
+	await root.get_tree().process_frame
+	_assert(_count_scene_rivals(world) == 0 and _count_registered_ai(rm) == 0, "H8-D #4: Opening EventPanel must leave 0 AI opponents")
+	world.close_race_event_panel()
+	await root.get_tree().process_frame
+	_assert(_count_scene_rivals(world) == 0 and _count_registered_ai(rm) == 0, "H8-D #5: Cancelling EventPanel must leave 0 AI opponents")
+
+	# 6. Downtown START -> exactly 1 opponent in scene tree, _rivals, and RaceManager
+	veh.enter_vehicle(player)
+	world.set("_event_panel_cooldown_until_ms", 0)
+	world._on_race_event_start_requested("street_downtown")
+	await root.get_tree().process_frame
+	_assert(world.get_rival_count() == 1 and _count_scene_rivals(world) == 1 and _count_registered_ai(rm) == 1, "H8-D #6: Downtown START spawns exactly 1 AI opponent")
+
+	# 9. Abort Downtown -> zero opponents (and player stays intact & unlocked)
+	rm.abort_to_free_roam()
+	await root.get_tree().process_frame
+	_assert(world.get_rival_count() == 0 and _count_scene_rivals(world) == 0 and _count_registered_ai(rm) == 0, "H8-D #9: Downtown abort despawns all opponents")
+	_assert(is_instance_valid(veh) and veh.get_parent() == world and not veh.race_controls_locked, "H8-D #9: Abort preserves and unlocks player vehicle")
+
+	# 7. GP START -> exactly 7 opponents in scene tree, _rivals, and RaceManager
+	world.set("_event_panel_cooldown_until_ms", 0)
+	world._on_race_event_start_requested("gp_international")
+	await root.get_tree().process_frame
+	_assert(world.get_rival_count() == 7 and _count_scene_rivals(world) == 7 and _count_registered_ai(rm) == 7, "H8-D #7: GP START spawns exactly 7 AI opponents (8 total cars)")
+
+	# 8. Race completion preserves opponents for post-finish grace / clearance / Results
+	rm._begin_racing()
+	rm.current_lap = rm.race_definition.total_laps
+	rm.next_checkpoint_idx = rm._checkpoints.size()
+	rm._racers[0]["current_lap"] = rm.race_definition.total_laps
+	rm._racers[0]["next_checkpoint_idx"] = rm._checkpoints.size()
+	rm._on_gate_triggered(rm._start_gate, veh)
+	await root.get_tree().process_frame
+	_assert(rm.state == RaceManager.RaceState.COMPLETED, "H8-D #8: Race enters COMPLETED")
+	_assert(_count_scene_rivals(world) == 7 and _count_registered_ai(rm) == 7, "H8-D #8: COMPLETED preserves AI opponents for Results/grace/clearance")
+
+	# 10. Return to Free Roam via RaceHUD signal -> zero opponents
+	if race_hud:
+		race_hud.hide_results()
+		race_hud.free_roam_requested.emit()
+	else:
+		rm.abort_to_free_roam()
+	await root.get_tree().process_frame
+	_assert(rm.state == RaceManager.RaceState.IDLE and _count_scene_rivals(world) == 0 and _count_registered_ai(rm) == 0, "H8-D #10: Returning to Free Roam clears all opponents")
+
+	# 11. Repeated START -> ABORT -> START cycles (GP & Downtown) leave no duplicates or leaked nodes
+	for cycle_idx in range(2):
+		world._on_race_event_start_requested("gp_international")
+		await root.get_tree().process_frame
+		_assert(_count_scene_rivals(world) == 7 and _count_registered_ai(rm) == 7, "H8-D #11: GP cycle %d spawns exactly 7 rivals" % cycle_idx)
+		rm.abort_to_free_roam()
+		await root.get_tree().process_frame
+		_assert(_count_scene_rivals(world) == 0 and _count_registered_ai(rm) == 0, "H8-D #11: GP cycle %d abort leaves 0 rivals" % cycle_idx)
+		world._on_race_event_start_requested("street_downtown")
+		await root.get_tree().process_frame
+		_assert(_count_scene_rivals(world) == 1 and _count_registered_ai(rm) == 1, "H8-D #11: Downtown cycle %d spawns exactly 1 rival" % cycle_idx)
+		rm.abort_to_free_roam()
+		await root.get_tree().process_frame
+		_assert(_count_scene_rivals(world) == 0 and _count_registered_ai(rm) == 0, "H8-D #11: Downtown cycle %d abort leaves 0 rivals" % cycle_idx)
+
+	# Edge check: abort_to_free_roam() while already IDLE still cleans up via ai_cleanup_requested
+	_assert(world.spawn_active_event_ai_field() == 1 and _count_scene_rivals(world) == 1, "H8-D #11: Manual IDLE spawn creates 1 rival for idempotent cleanup test")
+	rm.abort_to_free_roam()
+	await root.get_tree().process_frame
+	_assert(_count_scene_rivals(world) == 0 and _count_registered_ai(rm) == 0, "H8-D #11: abort_to_free_roam() in IDLE clears scene & RaceManager opponents")
+
+	# 12. Civilian traffic continues working normally in Free Roam after race abort
+	if tm:
+		tm.call("clear_all_active")
+		for _i in range(80):
+			tm._physics_process(0.1)
+		_assert(int(tm.call("get_active_count")) > 0, "H8-D #12: Civilian traffic spawns normally in Free Roam after race abort")
+	world.queue_free()
+	await root.get_tree().process_frame
+
+	# 2 & 3. Quick Continue & GP Free Drive -> zero opponents
+	PlayerProfileScript.reset_to_defaults()
+	PlayerProfileScript.set_last_session("highway_south", "highway_south", true, "gp_international")
+	var gm := GameMainScene.instantiate()
+	root.add_child(gm)
+	await root.get_tree().process_frame
+	_assert(bool(gm.quick_continue()), "H8-D #2: Quick Continue launches cleanly")
+	for _i in range(6):
+		await root.get_tree().process_frame
+	var qc_world := gm._active_child as Node
+	_assert(_count_scene_rivals(qc_world) == 0 and _count_registered_ai(qc_world.get("race_manager") as RaceManager) == 0, "H8-D #2: Quick Continue must have 0 race opponents")
+
+	var gp_fr_ctx: LaunchContextScript = LaunchContextScript.create_free_roam("circuit_nayagarh", "circuit_paddock", true, "test_h8d")
+	_assert(bool(gm.launch_world(gp_fr_ctx)), "H8-D #3: GP Free Drive launches cleanly")
+	for _i in range(6):
+		await root.get_tree().process_frame
+	var gp_world := gm._active_child as Node
+	_assert(_count_scene_rivals(gp_world) == 0 and _count_registered_ai(gp_world.get("race_manager") as RaceManager) == 0, "H8-D #3: GP Free Drive must have 0 race opponents")
+
+	gm.queue_free()
+	PlayerProfileScript.reset_to_defaults()
 	await root.get_tree().process_frame

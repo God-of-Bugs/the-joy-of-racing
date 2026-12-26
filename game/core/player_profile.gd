@@ -271,6 +271,38 @@ static func set_last_session(
 	has_saved_session = true
 
 
+## Atomically updates and persists the last valid Free Roam session metadata.
+## If persistence fails, restores the previous in-memory session and returns false.
+static func save_last_session(
+	region_id: String,
+	spawn_id: String,
+	in_vehicle: bool = false,
+	event_id: String = "",
+	path: String = PROFILE_PATH,
+	force_io: bool = false
+) -> bool:
+	ensure_loaded()
+	if is_automated_cli() and not force_io:
+		return false
+
+	var prev_has := has_saved_session
+	var prev_reg := last_region_id
+	var prev_sp := last_spawn_id
+	var prev_veh := last_in_vehicle
+	var prev_ev := last_event_id
+
+	set_last_session(region_id, spawn_id, in_vehicle, event_id)
+	var ok := save_to_path(path, force_io)
+	if not ok:
+		has_saved_session = prev_has
+		last_region_id = prev_reg
+		last_spawn_id = prev_sp
+		last_in_vehicle = prev_veh
+		last_event_id = prev_ev
+		push_warning("[PlayerProfile] Failed to save session metadata to '%s'; preserved previous valid session." % path)
+	return ok
+
+
 static func get_last_session() -> Dictionary:
 	ensure_loaded()
 	return {

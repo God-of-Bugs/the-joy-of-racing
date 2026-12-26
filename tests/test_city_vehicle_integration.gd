@@ -108,15 +108,9 @@ func _test_all_three_vehicles_and_ai_isolation(root: Node) -> void:
 			_check(world.vehicle.door_left != null and world.vehicle.door_left.prompt_text == "Enter Vehicle", "Player vehicle door prompt must be enabled.")
 			_check(world.vehicle.body_paint_color.is_equal_approx(expected_def.default_paint_color), "Player default paint must match '%s'." % vid)
 
-		# Verify AI rival stays independent original Sedan
-		_check(world._rival_vehicle != null, "AI rival must spawn.")
-		if world._rival_vehicle:
-			_check(world._rival_vehicle != world.vehicle, "AI rival must be distinct from player vehicle.")
-			_check(world._rival_vehicle.ai_controlled, "AI rival must remain ai_controlled == true.")
-			_check(world._rival_vehicle.vehicle_definition == null, "AI rival must not receive player's selected VehicleDefinition.")
-			_check(world._rival_vehicle.body_paint_color.is_equal_approx(Color(0.86, 0.22, 0.14, 1.0)), "AI rival must preserve red Sedan paint.")
-			if world.vehicle:
-				_check(world.vehicle._paint_mat != world._rival_vehicle._paint_mat, "Player and AI must not share mutable _paint_mat.")
+		# H8-D: Free Roam boot must have ZERO race AI opponents
+		_check(world._rivals.is_empty() and world._rival_vehicle == null and world._rival_ai == null, "Free Roam boot must have zero AI rivals.")
+		_check(world.get_node_or_null("RivalVehicle") == null, "No RivalVehicle node may exist during Free Roam boot.")
 
 		# Verify no duplicate player vehicles in group
 		var group_vehicles := root.get_tree().get_nodes_in_group("vehicle")
@@ -126,7 +120,7 @@ func _test_all_three_vehicles_and_ai_isolation(root: Node) -> void:
 				player_like_count += 1
 		_check(player_like_count == 1, "Expected exactly 1 non-AI player vehicle in 'vehicle' group for '%s', got %d." % [vid, player_like_count])
 
-		# Verify RaceManager references
+		# Verify RaceManager references (only player registered in Free Roam)
 		if world.race_manager:
 			_check(world.race_manager._vehicle == world.vehicle, "RaceManager._vehicle must reference player's '%s'." % vid)
 			var player_racers := 0
@@ -137,8 +131,7 @@ func _test_all_three_vehicles_and_ai_isolation(root: Node) -> void:
 					_check(r.get("vehicle") == world.vehicle, "RaceManager player racer entry must point to '%s'." % vid)
 				else:
 					ai_racers += 1
-					_check(r.get("vehicle") == world._rival_vehicle, "RaceManager AI racer entry must point to AI rival.")
-			_check(player_racers == 1 and ai_racers == 1, "RaceManager must register 1 player and 1 AI racer.")
+			_check(player_racers == 1 and ai_racers == 0, "RaceManager must register 1 player and 0 AI racers in Free Roam.")
 
 		await _unmount_city(world, root)
 
@@ -153,8 +146,17 @@ func _test_custom_paint_preserved_in_city(root: Node) -> void:
 		_check(world.vehicle.vehicle_definition != null and world.vehicle.vehicle_definition.vehicle_id == "nayagarh_gt_coupe", "Custom paint vehicle must be GT Coupe.")
 		_check(world.vehicle.body_paint_color.is_equal_approx(custom_col), "Player vehicle must restore custom paint color.")
 		_check(world.vehicle._paint_mat != null and world.vehicle._paint_mat.albedo_color.is_equal_approx(custom_col), "Player _paint_mat must apply custom paint.")
+	# Launch street race to verify AI rival paint stays independent red Sedan
+	world.spawn_active_event_ai_field()
+	await root.get_tree().process_frame
 	if world._rival_vehicle:
+		_check(world._rival_vehicle != world.vehicle, "AI rival must be distinct from player vehicle.")
+		_check(world._rival_vehicle.ai_controlled, "AI rival must remain ai_controlled == true.")
+		_check(world._rival_vehicle.vehicle_definition == null, "AI rival must not receive player's selected VehicleDefinition.")
 		_check(world._rival_vehicle._paint_mat != null and world._rival_vehicle._paint_mat.albedo_color.is_equal_approx(Color(0.86, 0.22, 0.14, 1.0)), "AI rival paint must remain red when player uses custom paint.")
+		if world.vehicle:
+			_check(world.vehicle._paint_mat != world._rival_vehicle._paint_mat, "Player and AI must not share mutable _paint_mat.")
+	world.clear_ai_field()
 	await _unmount_city(world, root)
 
 
@@ -250,10 +252,12 @@ func _test_race_lifecycle_with_selected_track_rs(root: Node) -> void:
 	_check(car.drive_hud != null and car.drive_hud.visible, "Player Track RS DrivingHUD must become visible on enter.")
 	_check(not world.player.visible, "Player character must hide when inside Track RS.")
 
-	# Start race
+	# Start race (H8-D: spawns AI field on START RACE)
+	world.spawn_active_event_ai_field()
 	_check(rm.start_race(), "RaceManager.start_race() must succeed with spawned Track RS.")
 	_check(rm.state == RaceManagerScript.RaceState.COUNTDOWN, "Race state must enter COUNTDOWN.")
 	_check(car.race_controls_locked, "Player Track RS controls must lock during countdown.")
+	_check(world._rival_vehicle != null and world._rival_vehicle.ai_controlled, "AI rival must spawn on race start independently of Track RS.")
 
 	# Begin racing and cross checkpoint 0 with Track RS body
 	rm._begin_racing()
@@ -284,11 +288,13 @@ func _test_race_lifecycle_with_selected_track_rs(root: Node) -> void:
 	_check(world.race_hud != null and world.race_hud.results_overlay.visible, "RaceHUD results overlay must appear on finish.")
 	await root.get_tree().process_frame
 
-	# Abort back to free roam and exit Track RS
+	# Abort back to free roam and exit Track RS (H8-D: AI rival despawns on return to IDLE)
 	if world.race_hud:
 		world.race_hud.hide_results()
 	rm.abort_to_free_roam()
+	await root.get_tree().process_frame
 	_check(rm.state == RaceManagerScript.RaceState.IDLE, "Abort to free roam must return RaceManager to IDLE.")
+	_check(world._rivals.is_empty() and world._rival_vehicle == null and world.get_node_or_null("RivalVehicle") == null, "Abort to free roam must despawn race AI rivals.")
 	car._forward_speed = 0.0
 	_check(car.attempt_exit(), "Player must be able to exit spawned Track RS after race.")
 	_check(not car.is_occupied and world.player.visible and world.player.control_enabled, "Player must be restored on foot after exiting Track RS.")
