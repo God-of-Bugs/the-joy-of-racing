@@ -137,42 +137,40 @@ func _test_quick_continue_persistence_and_failure() -> void:
 	var qc_empty: LaunchContextScript = LaunchContextScript.create_quick_continue(PlayerProfileScript.get_last_session(), reg_world)
 	_check(qc_empty.launch_mode == LaunchContextScript.LaunchMode.FREE_ROAM and qc_empty.region_id == "downtown" and qc_empty.spawn_id == "hub", "No-session Quick Continue falls back to downtown/hub FREE_ROAM")
 
-	# 17 & 21. v1 [garage]-only save compatibility + selected vehicle & paint preserved
+	# 17 & 21. Session-only profile preserves selected vehicle & paint with zero disk I/O
 	var custom_col := Color(0.18, 0.72, 0.42, 1.0)
-	var cfg := ConfigFile.new()
-	cfg.set_value("garage", "selected_vehicle_id", "agni_track_rs")
-	cfg.set_value("garage", "owned_vehicle_ids", PackedStringArray(["vikas_street_sedan", "nayagarh_gt_coupe", "agni_track_rs"]))
-	cfg.set_value("garage", "vehicle_paints", {"agni_track_rs": custom_col})
-	cfg.save(TEST_PROFILE_PATH)
-	_check(PlayerProfileScript.load_from_path(TEST_PROFILE_PATH, true), "v1 [garage]-only save loads cleanly")
-	_check(PlayerProfileScript.selected_vehicle_id == "agni_track_rs", "v1 selected vehicle preserved")
-	_check(PlayerProfileScript.get_vehicle_paint("agni_track_rs").is_equal_approx(custom_col), "v1 paint color preserved")
-	_check(not PlayerProfileScript.has_saved_session, "v1 save keeps has_saved_session=false")
+	PlayerProfileScript.reset_to_defaults()
+	_check(PlayerProfileScript.select_vehicle("agni_track_rs"), "Select agni_track_rs in session")
+	_check(PlayerProfileScript.set_vehicle_paint("agni_track_rs", custom_col), "Set custom paint in session")
+	_check(PlayerProfileScript.selected_vehicle_id == "agni_track_rs", "Session selected vehicle preserved")
+	_check(PlayerProfileScript.get_vehicle_paint("agni_track_rs").is_equal_approx(custom_col), "Session paint color preserved")
+	_check(not PlayerProfileScript.has_saved_session, "Fresh session keeps has_saved_session=false")
 
-	# 12, 13, 14, 18, 19. Valid saved Downtown, NH-48, GP Paddock roundtrip & never starts a race
+	# 12, 13, 14, 18, 19. Valid Downtown, NH-48, GP Paddock session roundtrip & never starts a race
 	for row in [["downtown", "commercial", false], ["highway_south", "highway_south", true], ["circuit_nayagarh", "circuit_paddock", true]]:
 		_check(PlayerProfileScript.save_last_session(String(row[0]), String(row[1]), bool(row[2]), "gp_international", TEST_PROFILE_PATH, true), "save_last_session %s/%s succeeds" % [row[0], row[1]])
-		PlayerProfileScript.reset_to_defaults()
-		_check(PlayerProfileScript.load_from_path(TEST_PROFILE_PATH, true), "Reload %s/%s succeeds" % [row[0], row[1]])
+		_check(not FileAccess.file_exists(TEST_PROFILE_PATH), "save_last_session performs zero disk writes")
+		_check(PlayerProfileScript.ensure_loaded(), "ensure_loaded keeps active session")
 		var sess := PlayerProfileScript.get_last_session()
 		_check(bool(sess["has_saved_session"]) and String(sess["launch_mode"]) == "free_roam", "Session always restores as free_roam")
 		_check(PlayerProfileScript.selected_vehicle_id == "agni_track_rs" and PlayerProfileScript.get_vehicle_paint("agni_track_rs").is_equal_approx(custom_col), "Saving session preserves vehicle & paint")
 		var qc: LaunchContextScript = LaunchContextScript.create_quick_continue(sess, reg_world)
-		_check(qc.launch_mode == LaunchContextScript.LaunchMode.FREE_ROAM and qc.event_id.is_empty(), "Quick Continue never starts a race")
-		_check(qc.region_id == String(row[0]) and qc.spawn_id == String(row[1]) and qc.in_vehicle == bool(row[2]), "Quick Continue restores %s/%s in_vehicle=%s" % [row[0], row[1], str(row[2])])
+		_check(qc.launch_mode == LaunchContextScript.LaunchMode.FREE_ROAM and qc.event_id.is_empty(), "Quick Drive never starts a race")
+		_check(qc.region_id == String(row[0]) and qc.spawn_id == String(row[1]) and qc.in_vehicle == bool(row[2]), "Quick Drive restores %s/%s in_vehicle=%s" % [row[0], row[1], str(row[2])])
 
 	# 15 & 16. Invalid region / spawn fallback
 	var bad_reg_qc: LaunchContextScript = LaunchContextScript.create_quick_continue({"region_id": "future_mountain", "spawn_id": "peak"}, reg_world)
-	_check(bad_reg_qc.region_id == "downtown" and bad_reg_qc.spawn_id == "hub", "Invalid saved region falls back to downtown/hub")
+	_check(bad_reg_qc.region_id == "downtown" and bad_reg_qc.spawn_id == "hub", "Invalid session region falls back to downtown/hub")
 	var bad_sp_qc: LaunchContextScript = LaunchContextScript.create_quick_continue({"region_id": "downtown", "spawn_id": "ghost_alley"}, reg_world)
-	_check(bad_sp_qc.region_id == "downtown" and bad_sp_qc.spawn_id == "hub", "Invalid saved spawn falls back to downtown/hub")
+	_check(bad_sp_qc.region_id == "downtown" and bad_sp_qc.spawn_id == "hub", "Invalid session spawn falls back to downtown/hub")
 
-	# 22. Save failure preserves last known valid in-memory session
+	# 22. Session-only update succeeds in memory without writing invalid paths
 	PlayerProfileScript.save_last_session("highway_south", "highway_south", true, "", TEST_PROFILE_PATH, true)
-	var fail_ok := PlayerProfileScript.save_last_session("circuit_nayagarh", "circuit_paddock", false, "", "user://__nonexistent_dir_h8c__/profile.cfg", true)
-	_check(not fail_ok, "Saving to invalid path returns false")
+	var sess_ok := PlayerProfileScript.save_last_session("circuit_nayagarh", "circuit_paddock", false, "", "user://__nonexistent_dir_h8c__/profile.cfg", true)
+	_check(sess_ok, "Session-only save_last_session ignores disk path and succeeds in memory")
+	_check(not FileAccess.file_exists("user://__nonexistent_dir_h8c__/profile.cfg"), "No file written to nonexistent dir")
 	var kept := PlayerProfileScript.get_last_session()
-	_check(String(kept["region_id"]) == "highway_south" and String(kept["spawn_id"]) == "highway_south" and bool(kept["in_vehicle"]), "Save failure restores previous valid in-memory session")
+	_check(String(kept["region_id"]) == "circuit_nayagarh" and String(kept["spawn_id"]) == "circuit_paddock" and not bool(kept["in_vehicle"]), "Session-only metadata reflects latest safe Free Roam update")
 
 
 func _test_end_to_end_launches_and_h7_preservation(root: Window) -> void:

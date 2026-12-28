@@ -146,21 +146,16 @@ func _test_vehicle_occupancy_and_quick_continue_safety(reg_world: WorldRegionReg
 	_check(not LaunchContextScript.is_race_ready(dummy_car, LaunchContextScript.create_free_roam()), "is_race_ready() must return false for FREE_ROAM")
 	dummy_car.free()
 
-	# 9. Quick Continue never starts a race + v1 profile backward compatibility
-	var cfg := ConfigFile.new()
-	cfg.set_value("garage", "selected_vehicle_id", "nayagarh_gt_coupe")
-	cfg.set_value("garage", "owned_vehicle_ids", PackedStringArray(["vikas_street_sedan", "nayagarh_gt_coupe"]))
-	cfg.save(TEST_PROFILE_PATH)
-	_check(PlayerProfileScript.load_from_path(TEST_PROFILE_PATH, true), "v1 [garage]-only profile must load cleanly")
-	_check(not PlayerProfileScript.has_saved_session and PlayerProfileScript.selected_vehicle_id == "nayagarh_gt_coupe", "v1 profile preserves garage selection and defaults session safely")
-
-	PlayerProfileScript.set_last_session("circuit_nayagarh", "circuit_paddock", true, "gp_international")
-	_check(PlayerProfileScript.save_to_path(TEST_PROFILE_PATH, true), "Saving profile with [session] must succeed")
+	# 9. Quick Drive never starts a race & keeps session-only profile state (zero disk I/O)
 	PlayerProfileScript.reset_to_defaults()
-	_check(PlayerProfileScript.load_from_path(TEST_PROFILE_PATH, true), "Reloading profile with [session] must succeed")
+	PlayerProfileScript.select_vehicle("nayagarh_gt_coupe")
+	_check(not PlayerProfileScript.has_saved_session and PlayerProfileScript.selected_vehicle_id == "nayagarh_gt_coupe", "Fresh session preserves garage selection and defaults session safely")
+
+	_check(PlayerProfileScript.save_last_session("circuit_nayagarh", "circuit_paddock", true, "gp_international", TEST_PROFILE_PATH, true), "Updating session-only location must succeed")
+	_check(not FileAccess.file_exists(TEST_PROFILE_PATH), "Session-only profile must never write to disk")
 	var sess := PlayerProfileScript.get_last_session()
 	_check(bool(sess["has_saved_session"]) and String(sess["launch_mode"]) == "free_roam", "get_last_session() must report free_roam")
-	_check(String(sess["region_id"]) == "circuit_nayagarh" and String(sess["spawn_id"]) == "circuit_paddock", "Saved session region/spawn must roundtrip")
+	_check(String(sess["region_id"]) == "circuit_nayagarh" and String(sess["spawn_id"]) == "circuit_paddock", "Session region/spawn must remain intact in memory")
 	var qc_ctx: LaunchContextScript = LaunchContextScript.create_quick_continue(sess, reg_world)
 	_check(qc_ctx.launch_mode == LaunchContextScript.LaunchMode.FREE_ROAM and qc_ctx.event_id.is_empty(), "Quick Continue must never start a saved race event")
 

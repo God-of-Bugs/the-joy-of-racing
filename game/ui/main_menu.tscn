@@ -186,7 +186,7 @@ theme_override_styles/normal = SubResource("StyleBoxFlat_secondary_btn")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_secondary_focus")
 theme_override_styles/hover = SubResource("StyleBoxFlat_secondary_focus")
 theme_override_styles/focus = SubResource("StyleBoxFlat_secondary_focus")
-text = "QUICK CONTINUE"
+text = "QUICK DRIVE"
 
 [node name="GarageButton" type="Button" parent="SafeMargin/LayoutSplit/LeftPane/Margin/VBox/Actions"]
 layout_mode = 2
@@ -270,7 +270,7 @@ text = "CURRENT SESSION STATUS"
 layout_mode = 2
 theme_override_colors/font_color = Color(0.86, 0.9, 0.95, 0.96)
 theme_override_font_sizes/font_size = 13
-text = "Quick Continue: Downtown Hub (Free Roam fallback — no saved session yet)."
+text = "Quick Drive: Downtown Hub (Free Roam). Progress is not saved between visits."
 autowrap_mode = 3
 
 [node name="EquippedVehicleLabel" type="Label" parent="SafeMargin/LayoutSplit/RightPane/Margin/VBox"]
@@ -295,7 +295,7 @@ theme_override_colors/font_color = Color(0.68, 0.75, 0.84, 0.92)
 theme_override_font_sizes/font_size = 13
 text = "• Nayagarh Downtown & NH-48 South Expressway
 • Nayagarh International GP Circuit (8-Car Grid & Pit Lane)
-• 3D Garage Showcase & Persistent Vehicle Selection
+• 3D Garage Showcase & Session Vehicle Selection
 • Civilian Traffic, Driving Skills, Day / Sunset / Night"
 autowrap_mode = 3
 

@@ -72,12 +72,11 @@ func _unmount_city(world: StreetCityWorld, root: Node) -> void:
 
 func _save_and_reload_temp_profile(vehicle_id: String, paint: Variant = null) -> void:
 	PlayerProfileScript.reset_to_defaults()
-	PlayerProfileScript.select_vehicle(vehicle_id)
+	_check(PlayerProfileScript.select_vehicle(vehicle_id), "Should select '%s' in session profile." % vehicle_id)
 	if paint is Color:
-		PlayerProfileScript.set_vehicle_paint(vehicle_id, paint as Color)
-	_check(PlayerProfileScript.save_to_path(TEST_PROFILE_PATH, true), "Should save temp profile for '%s'." % vehicle_id)
-	PlayerProfileScript.reset_to_defaults()
-	_check(PlayerProfileScript.load_from_path(TEST_PROFILE_PATH, true), "Should load temp profile for '%s'." % vehicle_id)
+		_check(PlayerProfileScript.set_vehicle_paint(vehicle_id, paint as Color), "Should set paint for '%s'." % vehicle_id)
+	_check(PlayerProfileScript.save_profile(), "Session save_profile() should succeed for '%s'." % vehicle_id)
+	_check(PlayerProfileScript.ensure_loaded(), "ensure_loaded() should preserve session profile for '%s'." % vehicle_id)
 
 
 func _test_all_three_vehicles_and_ai_isolation(root: Node) -> void:
@@ -161,11 +160,10 @@ func _test_custom_paint_preserved_in_city(root: Node) -> void:
 
 
 func _test_invalid_and_unowned_fallback_in_city(root: Node) -> void:
-	var cfg := ConfigFile.new()
-	cfg.set_value("garage", "selected_vehicle_id", "agni_track_rs")
-	cfg.set_value("garage", "owned_vehicle_ids", PackedStringArray(["vikas_street_sedan"]))
-	_check(cfg.save(TEST_PROFILE_PATH) == OK, "Should write unowned selection config.")
-	_check(PlayerProfileScript.load_from_path(TEST_PROFILE_PATH, true), "Should load unowned selection config.")
+	PlayerProfileScript.reset_to_defaults()
+	PlayerProfileScript.owned_vehicle_ids = ["vikas_street_sedan"]
+	PlayerProfileScript.selected_vehicle_id = "agni_track_rs"
+	PlayerProfileScript.save_profile()
 
 	var world := await _mount_city(root, "downtown")
 	_check(world.vehicle != null, "Fallback city test must spawn usable default Sedan.")

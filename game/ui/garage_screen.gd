@@ -409,11 +409,8 @@ func confirm_selection() -> bool:
 		notice_label.text = "Unable to select %s." % vdef.display_name
 		return false
 
-	var saved := PlayerProfile.save_profile()
-	if saved or PlayerProfile.is_automated_cli():
-		notice_label.text = "Equipped %s." % vdef.display_name
-	else:
-		notice_label.text = "Equipped %s (profile file write failed)." % vdef.display_name
+	PlayerProfile.save_profile()
+	notice_label.text = "Equipped %s for this session (not saved between visits)." % vdef.display_name
 
 	_refresh_details_ui(vdef)
 	_refresh_roster_buttons()

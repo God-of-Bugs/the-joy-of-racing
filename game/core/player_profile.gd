@@ -1,12 +1,14 @@
-## Standalone Player Profile Persistence (`user://player_profile.cfg`).
-## Stores selected vehicle, owned starter roster, and optional paint overrides using ConfigFile,
-## mirroring StreetSettings CLI safety without requiring any global autoload.
+## Session-Only In-Memory Player Profile (W1: Unsaved Browser Release).
+## Holds selected vehicle, starter roster, optional paint overrides, and last safe
+## Free Roam session location for the active running session only.
+## Performs ZERO persistent disk reads or writes and has NO runtime dependency on SaveSystemV2.
+## Resets to clean defaults on every fresh application or browser launch.
 class_name PlayerProfile
 extends RefCounted
 
 const VehicleCatalogScript := preload("res://game/vehicles/vehicle_catalog.gd")
 
-const PROFILE_PATH := "user://player_profile.cfg"
+const PERSISTENCE_ENABLED: bool = false
 const DEFAULT_VEHICLE_ID := VehicleCatalogScript.DEFAULT_VEHICLE_ID
 const FALLBACK_DEFINITION_PATH := "res://game/vehicles/definitions/vikas_street_sedan.tres"
 const FALLBACK_SCENE_PATH := "res://game/vehicles/street_vehicle.tscn"
@@ -14,13 +16,18 @@ const FALLBACK_SCENE_PATH := "res://game/vehicles/street_vehicle.tscn"
 static var selected_vehicle_id: String = DEFAULT_VEHICLE_ID
 static var owned_vehicle_ids: Array[String] = []
 static var vehicle_paints: Dictionary = {} # String vehicle_id -> Color
-# H8-A minimum viable session restore metadata (always resumes in FREE_ROAM).
+# Session-only Quick Drive return metadata (always resolves to FREE_ROAM).
 static var has_saved_session: bool = false
 static var last_region_id: String = "downtown"
 static var last_spawn_id: String = "hub"
 static var last_in_vehicle: bool = false
 static var last_event_id: String = "" # Metadata only; never auto-starts a race.
+
 static var _loaded: bool = false
+
+
+static func is_persistence_enabled() -> bool:
+	return PERSISTENCE_ENABLED
 
 
 static func is_automated_cli() -> bool:
@@ -33,13 +40,7 @@ static func is_automated_cli() -> bool:
 
 static func reset_to_defaults() -> void:
 	selected_vehicle_id = DEFAULT_VEHICLE_ID
-	owned_vehicle_ids.clear()
-	for vid in VehicleCatalogScript.get_vehicle_ids():
-		var vdef := VehicleCatalogScript.find_definition(vid)
-		if vdef and vdef.unlocked_by_default and not owned_vehicle_ids.has(vid):
-			owned_vehicle_ids.append(vid)
-	if not owned_vehicle_ids.has(DEFAULT_VEHICLE_ID) and VehicleCatalogScript.has_vehicle(DEFAULT_VEHICLE_ID):
-		owned_vehicle_ids.insert(0, DEFAULT_VEHICLE_ID)
+	owned_vehicle_ids = _build_default_owned_ids()
 	if not owned_vehicle_ids.has(selected_vehicle_id):
 		selected_vehicle_id = owned_vehicle_ids[0] if not owned_vehicle_ids.is_empty() else DEFAULT_VEHICLE_ID
 	vehicle_paints.clear()
@@ -51,123 +52,50 @@ static func reset_to_defaults() -> void:
 	_loaded = true
 
 
+static func _build_default_owned_ids() -> Array[String]:
+	var defaults: Array[String] = []
+	for vid in VehicleCatalogScript.get_vehicle_ids():
+		var vdef := VehicleCatalogScript.find_definition(vid)
+		if vdef and vdef.unlocked_by_default and not defaults.has(vid):
+			defaults.append(vid)
+	if not defaults.has(DEFAULT_VEHICLE_ID) and VehicleCatalogScript.has_vehicle(DEFAULT_VEHICLE_ID):
+		defaults.insert(0, DEFAULT_VEHICLE_ID)
+	return defaults
+
+
 static func ensure_loaded() -> bool:
 	if _loaded:
 		return true
-	return load_profile()
+	load_profile()
+	return true
 
 
+## Fresh launch initializer: resets in-memory session state to defaults with zero disk I/O.
+## Returns false to signal that no persistent profile was loaded from disk.
 static func load_profile() -> bool:
-	if is_automated_cli():
-		reset_to_defaults()
-		return false
-	return load_from_path(PROFILE_PATH)
-
-
-static func save_profile() -> bool:
-	if is_automated_cli():
-		return false
-	return save_to_path(PROFILE_PATH)
-
-
-static func load_from_path(path: String, force_io: bool = false) -> bool:
-	if is_automated_cli() and not force_io:
-		reset_to_defaults()
-		return false
-
 	reset_to_defaults()
-	var cfg := ConfigFile.new()
-	if cfg.load(path) != OK:
-		return false
+	return false
 
-	# Validate owned_vehicle_ids against VehicleCatalog and deduplicate
-	var raw_owned: Variant = cfg.get_value("garage", "owned_vehicle_ids", [])
-	var parsed_owned: Array[String] = []
-	if raw_owned is Array or raw_owned is PackedStringArray:
-		for item in raw_owned:
-			if not (item is String or item is StringName):
-				continue
-			var clean_id := String(item).strip_edges()
-			if clean_id.is_empty():
-				continue
-			if VehicleCatalogScript.has_vehicle(clean_id) and not parsed_owned.has(clean_id):
-				parsed_owned.append(clean_id)
 
-	if not parsed_owned.is_empty():
-		if not parsed_owned.has(DEFAULT_VEHICLE_ID) and VehicleCatalogScript.has_vehicle(DEFAULT_VEHICLE_ID):
-			parsed_owned.insert(0, DEFAULT_VEHICLE_ID)
-		owned_vehicle_ids = parsed_owned
-
-	# Validate selected_vehicle_id against catalog and owned list
-	var raw_sel: Variant = cfg.get_value("garage", "selected_vehicle_id", DEFAULT_VEHICLE_ID)
-	if raw_sel is String or raw_sel is StringName:
-		var cand_id := String(raw_sel).strip_edges()
-		if VehicleCatalogScript.has_vehicle(cand_id) and owned_vehicle_ids.has(cand_id):
-			selected_vehicle_id = cand_id
-		else:
-			selected_vehicle_id = DEFAULT_VEHICLE_ID
-	else:
-		selected_vehicle_id = DEFAULT_VEHICLE_ID
-
-	# Validate optional saved paint colors
-	var raw_paints: Variant = cfg.get_value("garage", "vehicle_paints", {})
-	var clean_paints: Dictionary = {}
-	if raw_paints is Dictionary:
-		for k in raw_paints.keys():
-			if not (k is String or k is StringName):
-				continue
-			var vid := String(k).strip_edges()
-			if not VehicleCatalogScript.has_vehicle(vid):
-				continue
-			var pv: Variant = raw_paints[k]
-			if pv is Color:
-				clean_paints[vid] = pv
-			elif pv is String and Color.html_is_valid(String(pv)):
-				clean_paints[vid] = Color.html(String(pv))
-	vehicle_paints = clean_paints
-
-	# Optional H8-A [session] restore metadata (100% compatible with v1 [garage]-only saves)
-	if cfg.has_section("session"):
-		has_saved_session = bool(cfg.get_value("session", "has_saved_session", false))
-		var raw_reg: Variant = cfg.get_value("session", "last_region_id", "downtown")
-		last_region_id = String(raw_reg).strip_edges() if (raw_reg is String or raw_reg is StringName) else "downtown"
-		var raw_sp: Variant = cfg.get_value("session", "last_spawn_id", "hub")
-		last_spawn_id = String(raw_sp).strip_edges() if (raw_sp is String or raw_sp is StringName) else "hub"
-		last_in_vehicle = bool(cfg.get_value("session", "last_in_vehicle", false))
-		var raw_ev: Variant = cfg.get_value("session", "last_event_id", "")
-		last_event_id = String(raw_ev).strip_edges() if (raw_ev is String or raw_ev is StringName) else ""
-
-	_loaded = true
+## Session-only no-op save: keeps validated state in memory without touching disk.
+static func save_profile() -> bool:
+	ensure_loaded()
 	_sanitize_state()
 	return true
 
 
-static func save_to_path(path: String, force_io: bool = false) -> bool:
-	if is_automated_cli() and not force_io:
-		return false
+## Backward-compatible API shim: performs zero disk reads and preserves active session state.
+static func load_from_path(_path: String, _force_io: bool = false) -> bool:
 	ensure_loaded()
 	_sanitize_state()
+	return false
 
-	var cfg := ConfigFile.new()
-	cfg.set_value("garage", "selected_vehicle_id", selected_vehicle_id)
-	cfg.set_value("garage", "owned_vehicle_ids", PackedStringArray(owned_vehicle_ids))
 
-	var serialized_paints := {}
-	for k in vehicle_paints.keys():
-		var col: Variant = vehicle_paints[k]
-		if col is Color:
-			serialized_paints[String(k)] = col as Color
-	cfg.set_value("garage", "vehicle_paints", serialized_paints)
-
-	if has_saved_session:
-		cfg.set_value("session", "has_saved_session", true)
-		cfg.set_value("session", "last_launch_mode", "free_roam")
-		cfg.set_value("session", "last_region_id", last_region_id)
-		cfg.set_value("session", "last_spawn_id", last_spawn_id)
-		cfg.set_value("session", "last_in_vehicle", last_in_vehicle)
-		cfg.set_value("session", "last_event_id", last_event_id)
-
-	return cfg.save(path) == OK
+## Backward-compatible API shim: performs zero disk writes.
+static func save_to_path(_path: String, _force_io: bool = false) -> bool:
+	ensure_loaded()
+	_sanitize_state()
+	return false
 
 
 static func _sanitize_state() -> void:
@@ -177,10 +105,7 @@ static func _sanitize_state() -> void:
 		if VehicleCatalogScript.has_vehicle(vid) and not valid_owned.has(vid):
 			valid_owned.append(vid)
 	if valid_owned.is_empty():
-		for vid in VehicleCatalogScript.get_vehicle_ids():
-			var vdef := VehicleCatalogScript.find_definition(vid)
-			if vdef and vdef.unlocked_by_default and not valid_owned.has(vid):
-				valid_owned.append(vid)
+		valid_owned = _build_default_owned_ids()
 	if not valid_owned.has(DEFAULT_VEHICLE_ID) and VehicleCatalogScript.has_vehicle(DEFAULT_VEHICLE_ID):
 		valid_owned.insert(0, DEFAULT_VEHICLE_ID)
 	owned_vehicle_ids = valid_owned
@@ -194,6 +119,11 @@ static func _sanitize_state() -> void:
 		selected_vehicle_id = owned_vehicle_ids[0]
 	else:
 		selected_vehicle_id = DEFAULT_VEHICLE_ID
+
+	if last_region_id.strip_edges().is_empty():
+		last_region_id = "downtown"
+	if last_spawn_id.strip_edges().is_empty():
+		last_spawn_id = "hub"
 
 
 static func select_vehicle(vehicle_id: String) -> bool:
@@ -271,36 +201,18 @@ static func set_last_session(
 	has_saved_session = true
 
 
-## Atomically updates and persists the last valid Free Roam session metadata.
-## If persistence fails, restores the previous in-memory session and returns false.
+## Updates the last safe Free Roam location in memory for Quick Drive return during
+## the current session only. Performs zero disk I/O.
 static func save_last_session(
 	region_id: String,
 	spawn_id: String,
 	in_vehicle: bool = false,
 	event_id: String = "",
-	path: String = PROFILE_PATH,
-	force_io: bool = false
+	_path: String = "",
+	_force_io: bool = false
 ) -> bool:
-	ensure_loaded()
-	if is_automated_cli() and not force_io:
-		return false
-
-	var prev_has := has_saved_session
-	var prev_reg := last_region_id
-	var prev_sp := last_spawn_id
-	var prev_veh := last_in_vehicle
-	var prev_ev := last_event_id
-
 	set_last_session(region_id, spawn_id, in_vehicle, event_id)
-	var ok := save_to_path(path, force_io)
-	if not ok:
-		has_saved_session = prev_has
-		last_region_id = prev_reg
-		last_spawn_id = prev_sp
-		last_in_vehicle = prev_veh
-		last_event_id = prev_ev
-		push_warning("[PlayerProfile] Failed to save session metadata to '%s'; preserved previous valid session." % path)
-	return ok
+	return true
 
 
 static func get_last_session() -> Dictionary:

@@ -1,4 +1,4 @@
-## Automated unit & regression tests for PlayerProfile (Phase H2-D.1).
+## Automated unit & regression tests for PlayerProfile (Session-Only W1 runtime).
 extends RefCounted
 
 const PlayerProfileScript := preload("res://game/core/player_profile.gd")
@@ -20,13 +20,13 @@ func run(_root: Node) -> Dictionary:
 	VehicleCatalogScript.reset_to_default_catalog()
 	PlayerProfileScript.reset_to_defaults()
 
-	_test_ensure_loaded_once_and_cli_guards()
-	_test_ensure_loaded_preserves_temp_loaded_profile()
+	_test_ensure_loaded_once_and_no_disk_io()
+	_test_session_shim_preserves_in_memory_profile()
 	_test_invalid_selected_id_sanitized()
 	_test_unowned_vehicle_rejected()
 	_test_valid_owned_vehicle_preserved()
 	_test_missing_catalog_definitions_fallback_safely()
-	_test_existing_profile_data_not_reset()
+	_test_existing_session_data_not_reset()
 
 	_cleanup_temp_file()
 	VehicleCatalogScript.reset_to_default_catalog()
@@ -54,16 +54,17 @@ func _cleanup_temp_file() -> void:
 		DirAccess.remove_absolute(abs_path)
 
 
-func _test_ensure_loaded_once_and_cli_guards() -> void:
+func _test_ensure_loaded_once_and_no_disk_io() -> void:
 	_check(PlayerProfileScript.is_automated_cli(), "Expected is_automated_cli() == true under --script.")
+	_check(not PlayerProfileScript.is_persistence_enabled(), "Session-only runtime disables persistence.")
 
 	PlayerProfileScript._loaded = false
 	PlayerProfileScript.selected_vehicle_id = "agni_track_rs"
 	var first_load := PlayerProfileScript.ensure_loaded()
-	_check(not first_load, "CLI guard: first ensure_loaded() should return false without disk IO.")
+	_check(first_load, "First ensure_loaded() should initialize in-memory defaults and return true.")
 	_check(PlayerProfileScript._loaded, "ensure_loaded() should mark _loaded = true.")
-	_check(PlayerProfileScript.selected_vehicle_id == VehicleCatalogScript.DEFAULT_VEHICLE_ID, "CLI load should reset to default vehicle.")
-	_check(not PlayerProfileScript.save_profile(), "CLI guard: save_profile() must return false under --script.")
+	_check(PlayerProfileScript.selected_vehicle_id == VehicleCatalogScript.DEFAULT_VEHICLE_ID, "Fresh load should reset to default vehicle.")
+	_check(PlayerProfileScript.save_profile(), "Session-only save_profile() updates/sanitizes memory cleanly without disk IO.")
 
 	var sel_ok := PlayerProfileScript.select_vehicle("agni_track_rs")
 	_check(sel_ok, "select_vehicle('agni_track_rs') should succeed for owned starter vehicle.")
@@ -77,20 +78,18 @@ func _test_ensure_loaded_once_and_cli_guards() -> void:
 	_check(PlayerProfileScript.get_vehicle_paint("agni_track_rs").is_equal_approx(custom_col), "Repeated ensure_loaded() must not overwrite in-memory custom paint.")
 
 
-func _test_ensure_loaded_preserves_temp_loaded_profile() -> void:
+func _test_session_shim_preserves_in_memory_profile() -> void:
 	_cleanup_temp_file()
 	PlayerProfileScript.reset_to_defaults()
 	PlayerProfileScript.select_vehicle("nayagarh_gt_coupe")
 	var col := Color(0.85, 0.55, 0.15, 1.0)
 	PlayerProfileScript.set_vehicle_paint("nayagarh_gt_coupe", col)
-	_check(PlayerProfileScript.save_to_path(TEST_PROFILE_PATH, true), "save_to_path(tmp, true) should succeed.")
-
-	PlayerProfileScript.reset_to_defaults()
-	_check(PlayerProfileScript.selected_vehicle_id == VehicleCatalogScript.DEFAULT_VEHICLE_ID, "reset_to_defaults() should restore default ID.")
-	_check(PlayerProfileScript.load_from_path(TEST_PROFILE_PATH, true), "load_from_path(tmp, true) should succeed.")
-	_check(PlayerProfileScript.ensure_loaded(), "ensure_loaded() after load_from_path() should return true.")
-	_check(PlayerProfileScript.selected_vehicle_id == "nayagarh_gt_coupe", "ensure_loaded() must preserve loaded temp profile selection.")
-	_check(PlayerProfileScript.get_vehicle_paint("nayagarh_gt_coupe").is_equal_approx(col), "ensure_loaded() must preserve loaded temp paint.")
+	_check(not PlayerProfileScript.save_to_path(TEST_PROFILE_PATH, true), "save_to_path() must not write to disk in session-only mode.")
+	_check(not FileAccess.file_exists(TEST_PROFILE_PATH), "No profile file may be created on disk.")
+	_check(not PlayerProfileScript.load_from_path(TEST_PROFILE_PATH, true), "load_from_path() must not read from disk in session-only mode.")
+	_check(PlayerProfileScript.ensure_loaded(), "ensure_loaded() should return true.")
+	_check(PlayerProfileScript.selected_vehicle_id == "nayagarh_gt_coupe", "Session shim preserves selected vehicle in memory.")
+	_check(PlayerProfileScript.get_vehicle_paint("nayagarh_gt_coupe").is_equal_approx(col), "Session shim preserves custom paint in memory.")
 
 
 func _test_invalid_selected_id_sanitized() -> void:
@@ -106,24 +105,19 @@ func _test_invalid_selected_id_sanitized() -> void:
 	_check(vdef != null and vdef.vehicle_id == "nayagarh_gt_coupe", "Whitespace-padded valid owned ID should resolve cleanly.")
 	_check(PlayerProfileScript.selected_vehicle_id == "nayagarh_gt_coupe", "Whitespace should be trimmed on selected_vehicle_id.")
 
-	var cfg := ConfigFile.new()
-	cfg.set_value("garage", "selected_vehicle_id", "corrupt_id_999")
-	cfg.set_value("garage", "owned_vehicle_ids", PackedStringArray(["vikas_street_sedan", "nayagarh_gt_coupe"]))
-	_check(cfg.save(TEST_PROFILE_PATH) == OK, "Should write test corrupt config.")
-	_check(PlayerProfileScript.load_from_path(TEST_PROFILE_PATH, true), "Should load corrupt-ID config safely.")
-	_check(PlayerProfileScript.selected_vehicle_id == VehicleCatalogScript.DEFAULT_VEHICLE_ID, "Invalid ID in saved file must fall back to default.")
+	PlayerProfileScript.selected_vehicle_id = "corrupt_id_999"
+	PlayerProfileScript.save_profile()
+	_check(PlayerProfileScript.selected_vehicle_id == VehicleCatalogScript.DEFAULT_VEHICLE_ID, "Invalid ID must sanitize back to default.")
 
 
 func _test_unowned_vehicle_rejected() -> void:
-	var cfg := ConfigFile.new()
-	cfg.set_value("garage", "selected_vehicle_id", "agni_track_rs")
-	cfg.set_value("garage", "owned_vehicle_ids", PackedStringArray(["vikas_street_sedan"]))
-	_check(cfg.save(TEST_PROFILE_PATH) == OK, "Should write unowned selection test config.")
-
-	_check(PlayerProfileScript.load_from_path(TEST_PROFILE_PATH, true), "Should load config with unowned selected vehicle.")
+	PlayerProfileScript.reset_to_defaults()
+	PlayerProfileScript.owned_vehicle_ids = ["vikas_street_sedan"]
+	PlayerProfileScript.selected_vehicle_id = "agni_track_rs"
+	PlayerProfileScript.save_profile()
 	var expected_owned: Array[String] = ["vikas_street_sedan"]
 	_check(PlayerProfileScript.owned_vehicle_ids == expected_owned, "Owned list should contain only vikas_street_sedan.")
-	_check(PlayerProfileScript.selected_vehicle_id == "vikas_street_sedan", "Unowned selected_vehicle_id in file must fall back to default.")
+	_check(PlayerProfileScript.selected_vehicle_id == "vikas_street_sedan", "Unowned selected_vehicle_id must fall back to default.")
 
 	_check(not PlayerProfileScript.select_vehicle("agni_track_rs"), "select_vehicle() must reject unowned vehicle.")
 	_check(PlayerProfileScript.selected_vehicle_id == "vikas_street_sedan", "Rejected select_vehicle() must not change selection.")
@@ -154,17 +148,14 @@ func _test_missing_catalog_definitions_fallback_safely() -> void:
 	PlayerProfileScript.reset_to_defaults()
 
 
-func _test_existing_profile_data_not_reset() -> void:
-	var cfg := ConfigFile.new()
+func _test_existing_session_data_not_reset() -> void:
+	PlayerProfileScript.reset_to_defaults()
 	var custom_col := Color(0.15, 0.45, 0.85, 1.0)
-	cfg.set_value("garage", "selected_vehicle_id", "nayagarh_gt_coupe")
-	cfg.set_value("garage", "owned_vehicle_ids", PackedStringArray(["vikas_street_sedan", "nayagarh_gt_coupe"]))
-	cfg.set_value("garage", "vehicle_paints", {"nayagarh_gt_coupe": custom_col})
-	_check(cfg.save(TEST_PROFILE_PATH) == OK, "Should write existing progress config.")
+	PlayerProfileScript.select_vehicle("nayagarh_gt_coupe")
+	PlayerProfileScript.set_vehicle_paint("nayagarh_gt_coupe", custom_col)
 
-	_check(PlayerProfileScript.load_from_path(TEST_PROFILE_PATH, true), "Should load existing progress config.")
-	_check(PlayerProfileScript.ensure_loaded(), "ensure_loaded() must not reset loaded progress.")
+	_check(PlayerProfileScript.ensure_loaded(), "ensure_loaded() must not reset active session state.")
 	var vdef := PlayerProfileScript.get_selected_definition()
-	_check(vdef != null and vdef.vehicle_id == "nayagarh_gt_coupe", "Existing selected vehicle must be preserved.")
-	_check(PlayerProfileScript.owned_vehicle_ids.size() == 2, "Existing owned roster size must be preserved.")
-	_check(PlayerProfileScript.get_vehicle_paint("nayagarh_gt_coupe").is_equal_approx(custom_col), "Existing custom paint must be preserved.")
+	_check(vdef != null and vdef.vehicle_id == "nayagarh_gt_coupe", "Active selected vehicle must be preserved.")
+	_check(PlayerProfileScript.owned_vehicle_ids.size() == 3, "Starter owned roster size must be preserved.")
+	_check(PlayerProfileScript.get_vehicle_paint("nayagarh_gt_coupe").is_equal_approx(custom_col), "Active custom paint must be preserved.")

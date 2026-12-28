@@ -52,13 +52,13 @@ func _test_main_menu_and_mode_select(root: Window) -> void:
 	var eyebrow := menu.get_node_or_null("SafeMargin/LayoutSplit/LeftPane/Margin/VBox/Eyebrow") as Label
 	_check(eyebrow != null and not eyebrow.text.to_upper().contains("COMBAT"), "MainMenu eyebrow must not contain GROUNDED COMBAT")
 	_check(menu.play_btn != null and menu.play_btn.text == "PLAY", "PLAY button present")
-	_check(menu.quick_continue_btn != null and menu.quick_continue_btn.text == "QUICK CONTINUE", "QUICK CONTINUE button present")
+	_check(menu.quick_continue_btn != null and menu.quick_continue_btn.text == "QUICK DRIVE", "QUICK DRIVE button present")
 	_check(menu.garage_btn != null and menu.garage_btn.text == "GARAGE", "GARAGE button present")
 	_check(menu.settings_btn != null and menu.settings_btn.text == "SETTINGS", "SETTINGS button present")
 	_check(menu.controls_btn != null and menu.controls_btn.text == "CONTROLS", "CONTROLS button present")
 	_check(menu.quit_btn != null and menu.quit_btn.text == "QUIT", "QUIT button present")
 	_check(menu.get_node_or_null("SafeMargin/LayoutSplit/LeftPane/Margin/VBox/DistrictRow") == null, "Legacy Downtown District dropdown removed from MainMenu")
-	_check(String(menu.quick_continue_status_lbl.text).to_lower().contains("fallback"), "Quick Continue displays honest fallback status when no saved session")
+	_check(String(menu.quick_continue_status_lbl.text).to_lower().contains("not saved between visits"), "Quick Drive displays unsaved-session status on fresh session")
 
 	# 8. Settings & Controls overlays + ESC close + focus restore
 	menu._open_settings()

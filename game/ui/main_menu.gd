@@ -118,13 +118,13 @@ func set_selected_district(district_id: String) -> void:
 func set_quick_continue_info(session_data: Dictionary) -> void:
 	if not quick_continue_status_lbl:
 		return
-	var has_saved := bool(session_data.get("has_saved_session", false))
+	var has_session := bool(session_data.get("has_saved_session", false))
 	var spawn_id := String(session_data.get("spawn_id", "hub")).strip_edges()
-	if has_saved and not spawn_id.is_empty():
+	if has_session and not spawn_id.is_empty():
 		var display_sp := spawn_id.replace("_", " ").capitalize()
-		quick_continue_status_lbl.text = "Quick Continue: %s (Free Roam)." % display_sp
+		quick_continue_status_lbl.text = "Quick Drive: Return to %s (Current Session — Free Roam). Progress is not saved between visits." % display_sp
 	else:
-		quick_continue_status_lbl.text = "Quick Continue: Downtown Hub (Free Roam fallback — no saved session yet)."
+		quick_continue_status_lbl.text = "Quick Drive: Downtown Hub (Free Roam). Progress is not saved between visits."
 
 
 func set_equipped_vehicle_name(vehicle_name: String) -> void:

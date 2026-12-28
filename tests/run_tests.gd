@@ -19,6 +19,10 @@ const TestRaceEventRegH7 := preload("res://tests/test_race_event_registration_h7
 const TestH8ALaunchArch := preload("res://tests/test_h8a_launch_architecture.gd")
 const TestH8BMenuModeSelect := preload("res://tests/test_h8b_main_menu_mode_select.gd")
 const TestH8CWorldSelectQC := preload("res://tests/test_h8c_world_select_quick_continue.gd")
+const TestW1SessionOnly := preload("res://tests/test_w1_session_only_profile.gd")
+# Note: H9-A disk-save suite (tests/test_h9a_save_system_v2.gd) is preserved separately on disk
+# and excluded from the unsaved W1 session-only runtime suite. Run core SaveSystemV2 tests via:
+# godot --headless --path . --script res://tests/run_h9a_disk_save_tests.gd
 
 
 func _initialize() -> void:
@@ -45,6 +49,7 @@ func _run_all() -> void:
 		TestH8ALaunchArch.new(),
 		TestH8BMenuModeSelect.new(),
 		TestH8CWorldSelectQC.new(),
+		TestW1SessionOnly.new(),
 	]
 
 	var total_passed := 0
