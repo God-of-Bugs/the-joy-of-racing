@@ -157,6 +157,10 @@ func _ready() -> void:
 		pause_menu.quit_requested.connect(func():
 			persist_safe_session_on_exit()
 			StreetSettings.save_settings()
+			if StreetSettings.is_web_platform():
+				# W2: Browsers cannot close tabs from Wasm; return safely to Main Menu.
+				_on_return_to_menu_requested()
+				return
 			get_tree().quit(0)
 		)
 
@@ -556,6 +560,37 @@ func _restore_world_from_garage() -> void:
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_garage_reopen_cooldown_until_ms = Time.get_ticks_msec() + GARAGE_REOPEN_COOLDOWN_MS
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if StreetSettings.is_web_platform() and DisplayServer.get_name() != "headless":
+			handle_focus_lost()
+
+
+## Releases held virtual/action controls and stops horn on browser focus loss.
+## Opens Pause Menu only if no overlay is already active. Never recaptures Pointer Lock.
+func handle_focus_lost(force_for_test: bool = false) -> void:
+	if not force_for_test and not StreetSettings.is_web_platform():
+		return
+
+	StreetInput.release_all_virtual_controls()
+	for act_name in ["move_forward", "move_back", "move_left", "move_right", "handbrake", "vehicle_horn", "sprint"]:
+		if InputMap.has_action(act_name) and Input.is_action_pressed(act_name):
+			Input.action_release(act_name)
+
+	if vehicle != null and is_instance_valid(vehicle) and vehicle.horn_node != null and is_instance_valid(vehicle.horn_node):
+		vehicle.horn_node.set_honk_pressed(false)
+
+	var overlay_active: bool = (
+		_garage_open
+		or _event_panel_open
+		or (pause_menu != null and "is_open" in pause_menu and pause_menu.is_open)
+		or (world_map != null and "is_open" in world_map and world_map.is_open)
+		or (race_hud != null and race_hud.results_overlay != null and race_hud.results_overlay.visible)
+	)
+	if not overlay_active and is_inside_tree() and pause_menu != null and pause_menu.has_method("open_pause"):
+		pause_menu.open_pause()
 
 
 func _exit_tree() -> void:

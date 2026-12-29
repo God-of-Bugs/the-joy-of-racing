@@ -63,7 +63,7 @@ func _ready() -> void:
 	settings_close_btn.pressed.connect(_close_overlays)
 	controls_close_btn.pressed.connect(_close_overlays)
 
-	_wire_focus_chain()
+	_apply_platform_ui_guards()
 
 	lighting_option.clear()
 	lighting_option.add_item("Daylight")
@@ -90,16 +90,31 @@ func _ready() -> void:
 	_queue_focus_safe(play_btn)
 
 
+func _apply_platform_ui_guards() -> void:
+	var is_web := StreetSettings.is_web_platform()
+	if quit_btn:
+		quit_btn.visible = not is_web
+	if vsync_option and vsync_option.get_parent() is Control:
+		(vsync_option.get_parent() as Control).visible = not is_web
+	_wire_focus_chain()
+
+
 func _wire_focus_chain() -> void:
-	var btns: Array[Button] = [play_btn, quick_continue_btn, garage_btn, settings_btn, controls_btn, quit_btn]
-	for i in range(btns.size()):
-		var cur := btns[i]
-		if cur == null:
+	var all_btns: Array[Button] = [play_btn, quick_continue_btn, garage_btn, settings_btn, controls_btn, quit_btn]
+	var visible_btns: Array[Button] = []
+	for b in all_btns:
+		if b == null:
 			continue
-		if i > 0 and btns[i - 1] != null:
-			cur.focus_neighbor_top = btns[i - 1].get_path()
-		if i < btns.size() - 1 and btns[i + 1] != null:
-			cur.focus_neighbor_bottom = btns[i + 1].get_path()
+		b.focus_neighbor_top = NodePath("")
+		b.focus_neighbor_bottom = NodePath("")
+		if b.visible:
+			visible_btns.append(b)
+	for i in range(visible_btns.size()):
+		var cur := visible_btns[i]
+		if i > 0:
+			cur.focus_neighbor_top = visible_btns[i - 1].get_path()
+		if i < visible_btns.size() - 1:
+			cur.focus_neighbor_bottom = visible_btns[i + 1].get_path()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -144,6 +159,7 @@ func _sync_settings_widgets() -> void:
 	sens_slider.set_value_no_signal(StreetSettings.mouse_sens_scale)
 	sens_val.text = "%.2fx" % StreetSettings.mouse_sens_scale
 	lighting_option.selected = clampi(StreetSettings.lighting_preset, 0, 2)
+	StreetSettings.sync_fullscreen_state_from_display()
 	fullscreen_check.set_pressed_no_signal(StreetSettings.fullscreen_enabled)
 	vsync_option.selected = 1 if StreetSettings.vsync_enabled else 0
 	var horn_idx := 0
@@ -172,8 +188,7 @@ func _on_lighting_changed(idx: int) -> void:
 
 
 func _on_fullscreen_toggled(enabled: bool) -> void:
-	StreetSettings.fullscreen_enabled = enabled
-	StreetSettings.save_settings()
+	StreetSettings.set_fullscreen_from_user_gesture(enabled)
 
 
 func _on_vsync_changed(idx: int) -> void:

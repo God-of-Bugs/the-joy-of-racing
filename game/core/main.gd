@@ -254,4 +254,9 @@ func _on_quit_requested() -> void:
 	if current_state == AppState.STREET_CITY and _active_child != null and is_instance_valid(_active_child) and _active_child.has_method("persist_safe_session_on_exit"):
 		_active_child.persist_safe_session_on_exit()
 	StreetSettings.save_settings()
+	if StreetSettings.is_web_platform():
+		# W2: Browsers cannot close tabs from Wasm; return safely to Main Menu instead of halting.
+		if current_state != AppState.MAIN_MENU:
+			show_main_menu()
+		return
 	get_tree().quit(0)

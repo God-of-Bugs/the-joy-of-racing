@@ -60,6 +60,15 @@ func _ready() -> void:
 		for opt in StreetInput.HORN_BUTTON_OPTIONS:
 			horn_option.add_item(String(opt["label"]))
 		horn_option.item_selected.connect(_on_horn_changed)
+	_apply_platform_ui_guards()
+
+
+func _apply_platform_ui_guards() -> void:
+	var is_web := StreetSettings.is_web_platform()
+	if quit_btn:
+		quit_btn.visible = not is_web
+	if vsync_option and vsync_option.get_parent() is Control:
+		(vsync_option.get_parent() as Control).visible = not is_web
 
 
 func _unhandled_input(event: InputEvent) -> void:

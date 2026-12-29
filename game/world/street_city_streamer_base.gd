@@ -5,6 +5,7 @@
 class_name StreetCityStreamerBase
 extends Node3D
 
+const StreetSettings := preload("res://game/core/street_settings.gd")
 const Layout := preload("res://game/world/street_city_layout.gd")
 const WorldRegionRegistry := preload("res://game/world/regions/world_region_registry.gd")
 const WorldRegionDefinition := preload("res://game/world/regions/world_region_definition.gd")
@@ -51,7 +52,13 @@ var _last_sync_pos: Vector3 = Vector3.ZERO
 var _last_sync_vel: Vector2 = Vector2.ZERO
 
 
+func apply_platform_streaming_policy() -> void:
+	if StreetSettings.is_web_platform():
+		enable_threaded_loading = false
+
+
 func _ready() -> void:
+	apply_platform_streaming_policy()
 	if _region_registry == null:
 		_region_registry = WorldRegionRegistry.create_default_registry()
 	_player_node = get_tree().get_first_node_in_group("player") as Node3D
