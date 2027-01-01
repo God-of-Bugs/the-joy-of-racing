@@ -17,7 +17,7 @@ const MIN_MOUSE_SENS_SCALE := 0.4
 const MAX_MOUSE_SENS_SCALE := 2.0
 
 const DEFAULT_FULLSCREEN := false
-const DEFAULT_VSYNC_ENABLED := false
+const DEFAULT_VSYNC_ENABLED := true
 const DEFAULT_LIGHTING_PRESET := 2 # StreetLightingController.Preset.NIGHT
 const DEFAULT_HORN_JOY_BUTTON := JOY_BUTTON_Y
 
@@ -56,7 +56,7 @@ static func reset_to_defaults() -> void:
 	master_volume_db = DEFAULT_MASTER_VOLUME_DB
 	mouse_sens_scale = DEFAULT_MOUSE_SENS_SCALE
 	fullscreen_enabled = DEFAULT_FULLSCREEN
-	vsync_enabled = DEFAULT_VSYNC_ENABLED
+	vsync_enabled = false if is_web_platform() else DEFAULT_VSYNC_ENABLED
 	lighting_preset = DEFAULT_LIGHTING_PRESET
 	horn_joy_button = DEFAULT_HORN_JOY_BUTTON
 	_loaded = false

@@ -12,6 +12,15 @@ signal driver_entered(driver: Node3D)
 signal driver_exited(driver: Node3D)
 signal notice_requested(message: String)
 signal collision_impact(collider: Object, closing_speed_mps: float, contact_normal: Vector3, is_wall: bool)
+signal camera_mode_changed(mode_idx: int, mode_name: String)
+
+enum CameraMode { CHASE_STANDARD, CHASE_CLOSE, CHASE_WIDE }
+
+const CAMERA_PRESETS: Array[Dictionary] = [
+	{"name": "Standard Chase", "spring_length": 4.8, "base_pitch": -0.18, "fov_min": 64.0, "fov_max": 75.0},
+	{"name": "Close Chase", "spring_length": 3.5, "base_pitch": -0.14, "fov_min": 66.0, "fov_max": 77.0},
+	{"name": "Wide Chase", "spring_length": 6.6, "base_pitch": -0.22, "fov_min": 62.0, "fov_max": 72.0},
+]
 
 @export_group("Handling")
 @export var max_forward_speed: float = 26.5
@@ -93,6 +102,7 @@ var _steer_angle: float = 0.0
 var _yaw_rate: float = 0.0
 var _wheel_spin: float = 0.0
 var horn_node: StreetHorn = null
+var camera_mode_idx: int = CameraMode.CHASE_STANDARD
 var _orbit_yaw_offset: float = 0.0
 var _orbit_pitch: float = -0.18
 var _chase_world_yaw: float = 0.0
@@ -231,6 +241,53 @@ func apply_paint_color(color: Color) -> void:
 		_apply_body_paint_color()
 
 
+## Returns the active chase camera preset dictionary.
+func get_active_camera_preset() -> Dictionary:
+	return CAMERA_PRESETS[posmod(camera_mode_idx, CAMERA_PRESETS.size())]
+
+
+func get_camera_mode() -> int:
+	return camera_mode_idx
+
+
+func get_camera_mode_name() -> String:
+	return String(get_active_camera_preset()["name"])
+
+
+## Selects a rear-facing chase camera preset without snapping camera transforms.
+func set_camera_mode(idx: int) -> void:
+	var next_idx := posmod(idx, CAMERA_PRESETS.size())
+	if next_idx == camera_mode_idx:
+		return
+	camera_mode_idx = next_idx
+	var preset := CAMERA_PRESETS[camera_mode_idx]
+	if _mouse_look_idle_time > 0.5:
+		_orbit_pitch = float(preset["base_pitch"])
+	camera_mode_changed.emit(camera_mode_idx, String(preset["name"]))
+
+
+## Cycles Standard -> Close -> Wide -> Standard smoothly.
+func cycle_camera_mode() -> void:
+	set_camera_mode(camera_mode_idx + 1)
+
+
+## Resets chase-camera orbit, pitch, idle timer, spring length, and pivot alignment
+## while preserving the currently selected camera mode.
+func reset_chase_orbit() -> void:
+	var preset := get_active_camera_preset()
+	var target_len := float(preset["spring_length"])
+	_orbit_yaw_offset = 0.0
+	_orbit_pitch = float(preset["base_pitch"])
+	_chase_world_yaw = rotation.y
+	_prev_car_yaw = rotation.y
+	_mouse_look_idle_time = 99.0
+	_current_spring_len = target_len
+	if cam_spring:
+		cam_spring.spring_length = target_len
+	if cam_pivot:
+		cam_pivot.rotation = Vector3(_orbit_pitch, 0.0, 0.0)
+
+
 ## Safely teleports vehicle and resets residual motion, steering, and chase-camera state.
 func reset_motion_and_camera_at(xf: Transform3D) -> void:
 	global_transform = xf
@@ -242,9 +299,7 @@ func reset_motion_and_camera_at(xf: Transform3D) -> void:
 	_steer_angle = 0.0
 	_yaw_rate = 0.0
 	_wheel_spin = 0.0
-	_chase_world_yaw = rotation.y
-	_prev_car_yaw = rotation.y
-	_orbit_yaw_offset = 0.0
+	reset_chase_orbit()
 	_clearance_override_active = false
 	_clearance_throttle = 0.0
 	_clearance_steer = 0.0
@@ -413,6 +468,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		_orbit_pitch = clampf(_orbit_pitch - event.relative.y * eff_sens, deg_to_rad(-34.0), deg_to_rad(6.0))
 		_mouse_look_idle_time = 0.0
 
+	if event is InputEventKey:
+		var kev := event as InputEventKey
+		if kev.pressed and not kev.echo and kev.keycode == KEY_C:
+			cycle_camera_mode()
+			get_viewport().set_input_as_handled()
+			return
+
 	if event.is_action_pressed("interact"):
 		if race_controls_locked:
 			get_viewport().set_input_as_handled()
@@ -429,18 +491,12 @@ func enter_vehicle(player: CharacterBody3D) -> void:
 	_last_toggle_time = Time.get_ticks_msec() / 1000.0
 	_driver = player
 	is_occupied = true
-	_orbit_yaw_offset = 0.0
-	_orbit_pitch = -0.18
-	_chase_world_yaw = rotation.y
-	_prev_car_yaw = rotation.y
-	_current_spring_len = BASE_SPRING_LENGTH
-	_mouse_look_idle_time = 99.0
+	reset_chase_orbit()
 	_hud_is_reverse = false
 	_hud_handbrake_active = false
 
 	if cam_spring:
 		cam_spring.add_excluded_object(player.get_rid())
-		cam_spring.spring_length = BASE_SPRING_LENGTH
 	_ray_excl = [get_rid(), player.get_rid()]
 	_cam_ray_query.exclude = _ray_excl
 	_ground_ray_query.exclude = _ray_excl
@@ -455,8 +511,6 @@ func enter_vehicle(player: CharacterBody3D) -> void:
 		if door:
 			door.prompt_text = ""
 
-	if cam_pivot:
-		cam_pivot.rotation = Vector3(_orbit_pitch, 0.0, 0.0)
 	if cam:
 		cam.make_current()
 
@@ -954,6 +1008,10 @@ func _update_lights(braking: bool) -> void:
 func _update_camera(delta: float) -> void:
 	if not is_occupied or not cam_pivot:
 		return
+	var preset := get_active_camera_preset()
+	var base_pitch := float(preset["base_pitch"])
+	var fov_min := float(preset["fov_min"])
+	var fov_max := float(preset["fov_max"])
 	if absf(_forward_speed) < 0.25 and absf(angle_difference(_prev_car_yaw, rotation.y)) > 0.55:
 		_chase_world_yaw = rotation.y
 	_prev_car_yaw = rotation.y
@@ -962,27 +1020,29 @@ func _update_camera(delta: float) -> void:
 	_mouse_look_idle_time += delta
 	if _mouse_look_idle_time > 1.35 and absf(_forward_speed) > 1.5:
 		_orbit_yaw_offset = lerp_angle(_orbit_yaw_offset, 0.0, 2.4 * delta)
-		_orbit_pitch = lerpf(_orbit_pitch, -0.16, 2.4 * delta)
+		_orbit_pitch = lerpf(_orbit_pitch, base_pitch, 2.4 * delta)
 
 	cam_pivot.rotation.x = lerpf(cam_pivot.rotation.x, _orbit_pitch, 1.0 - exp(-10.0 * delta))
 	cam_pivot.rotation.y = lerp_angle(cam_pivot.rotation.y, wrapf(_chase_world_yaw - rotation.y + _orbit_yaw_offset, -PI, PI), 1.0 - exp(-12.0 * delta))
 	_update_camera_obstruction(delta)
 	if cam:
-		cam.fov = lerpf(cam.fov, lerpf(64.0, 75.0, clampf(absf(_forward_speed) / max_forward_speed, 0.0, 1.0)), 4.5 * delta)
+		var target_fov := lerpf(fov_min, fov_max, clampf(absf(_forward_speed) / maxf(max_forward_speed, 0.01), 0.0, 1.0))
+		cam.fov = lerpf(cam.fov, target_fov, 1.0 - exp(-4.5 * delta))
 
 
 func _update_camera_obstruction(delta: float) -> void:
 	if not cam_spring or not cam_pivot or not is_inside_tree() or not get_world_3d():
 		return
+	var desired_len := float(get_active_camera_preset()["spring_length"])
 	var space := get_world_3d().direct_space_state
 	var origin := cam_pivot.global_position
 	var back_dir := cam_pivot.global_transform.basis.z.normalized()
 	_cam_ray_query.from = origin
-	_cam_ray_query.to = origin + back_dir * BASE_SPRING_LENGTH
-	var target_len := BASE_SPRING_LENGTH
+	_cam_ray_query.to = origin + back_dir * desired_len
+	var target_len := desired_len
 	var hit := space.intersect_ray(_cam_ray_query)
 	if not hit.is_empty():
-		target_len = clampf(origin.distance_to(hit.position as Vector3) - CAMERA_SPHERE_RADIUS, MIN_SPRING_LENGTH, BASE_SPRING_LENGTH)
+		target_len = clampf(origin.distance_to(hit.position as Vector3) - CAMERA_SPHERE_RADIUS, MIN_SPRING_LENGTH, desired_len)
 	_current_spring_len = lerpf(_current_spring_len, target_len, 1.0 - exp(-(22.0 if target_len < _current_spring_len else 5.5) * delta))
 	cam_spring.spring_length = _current_spring_len
 

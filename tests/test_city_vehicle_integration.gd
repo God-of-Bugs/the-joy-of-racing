@@ -28,6 +28,7 @@ func run(root: Node) -> Dictionary:
 	await _test_invalid_and_unowned_fallback_in_city(root)
 	await _test_transactional_failure_preserves_vehicle_and_swap_cleans_old(root)
 	await _test_race_lifecycle_with_selected_track_rs(root)
+	await _test_w29_camera_mode_cycling(root)
 
 	_cleanup_temp_file()
 	VehicleCatalogScript.reset_to_default_catalog()
@@ -297,4 +298,134 @@ func _test_race_lifecycle_with_selected_track_rs(root: Node) -> void:
 	_check(car.attempt_exit(), "Player must be able to exit spawned Track RS after race.")
 	_check(not car.is_occupied and world.player.visible and world.player.control_enabled, "Player must be restored on foot after exiting Track RS.")
 
+	await _unmount_city(world, root)
+
+
+func _test_w29_camera_mode_cycling(root: Node) -> void:
+	_save_and_reload_temp_profile("vikas_street_sedan")
+	var world := await _mount_city(root, "downtown")
+	var car: StreetVehicle = world.vehicle
+	_check(car != null, "W2.9 camera test requires spawned player vehicle.")
+	if car == null:
+		await _unmount_city(world, root)
+		return
+
+	# Default newly spawned vehicle starts in Standard Chase (0).
+	_check(car.get_camera_mode() == StreetVehicle.CameraMode.CHASE_STANDARD, "New vehicle defaults to Standard Chase (0).")
+	_check(car.get_camera_mode_name() == "Standard Chase", "Default camera mode name is Standard Chase.")
+
+	# C key ignored while unoccupied.
+	var ev_c := InputEventKey.new()
+	ev_c.keycode = KEY_C
+	ev_c.pressed = true
+	ev_c.echo = false
+	car._unhandled_input(ev_c)
+	_check(car.get_camera_mode() == 0, "C key ignored while vehicle is unoccupied.")
+
+	# On-foot crouch via KEY_C still works (InputMap untouched).
+	_check(InputMap.has_action("crouch"), "On-foot crouch action remains registered.")
+	if world.player != null and not world.player.is_crouching:
+		world.player.set_crouching(true)
+		_check(world.player.is_crouching, "On-foot crouch remains functional.")
+		world.player.set_crouching(false)
+
+	# Enter vehicle and track emitted signal.
+	var emitted: Array = []
+	var cb := func(idx: int, nm: String): emitted.append([idx, nm])
+	car.camera_mode_changed.connect(cb)
+	car.enter_vehicle(world.player)
+	await root.get_tree().physics_frame
+
+	# Cycle 0 -> 1 (Close) -> 2 (Wide) -> 0 (Standard)
+	car._unhandled_input(ev_c)
+	_check(car.get_camera_mode() == StreetVehicle.CameraMode.CHASE_CLOSE, "First C press selects Close Chase (1).")
+	# Confirm smooth transition (spring length does not snap instantaneously).
+	var len_after_switch := car.cam_spring.spring_length
+	_check(len_after_switch > 3.5 and len_after_switch <= 4.81, "Close Chase transition interpolates smoothly without snapping.")
+
+	# Key echo event must be ignored.
+	var ev_c_echo := InputEventKey.new()
+	ev_c_echo.keycode = KEY_C
+	ev_c_echo.pressed = true
+	ev_c_echo.echo = true
+	car._unhandled_input(ev_c_echo)
+	_check(car.get_camera_mode() == StreetVehicle.CameraMode.CHASE_CLOSE, "Repeated C key echo does not cycle camera mode.")
+
+	# Advance physics frames to confirm convergence toward Close Chase targets.
+	for _i in range(45):
+		car._update_camera(1.0 / 60.0)
+	_check(absf(car.cam_spring.spring_length - 3.5) < 0.25, "Close Chase spring length converges toward 3.5 m.")
+	_check(absf(car.cam.fov - 66.0) < 0.8, "Close Chase base FOV converges toward 66 deg.")
+	_check(absf(car.cam_pivot.rotation.x - (-0.14)) < 0.03, "Close Chase base pitch converges toward -0.14.")
+
+	# Cycle to Wide Chase (2).
+	car._unhandled_input(ev_c)
+	_check(car.get_camera_mode() == StreetVehicle.CameraMode.CHASE_WIDE, "Second C press selects Wide Chase (2).")
+	for _i in range(60):
+		car._update_camera(1.0 / 60.0)
+	_check(absf(car.cam_spring.spring_length - 6.6) < 0.35, "Wide Chase spring length converges toward 6.6 m.")
+	_check(absf(car.cam.fov - 62.0) < 0.8, "Wide Chase base FOV converges toward 62 deg.")
+	_check(absf(car.cam_pivot.rotation.x - (-0.22)) < 0.03, "Wide Chase base pitch converges toward -0.22.")
+
+	# Auto-recenter returns pitch to active preset's base pitch (-0.22 for Wide Chase).
+	car._orbit_yaw_offset = 0.85
+	car._orbit_pitch = -0.45
+	car._mouse_look_idle_time = 2.0
+	car._forward_speed = 12.0
+	for _i in range(90):
+		car._update_camera(1.0 / 60.0)
+	_check(absf(car._orbit_yaw_offset) < 0.15, "Auto-recenter clears yaw orbit offset in Wide Chase.")
+	_check(absf(car._orbit_pitch - (-0.22)) < 0.05, "Auto-recenter returns pitch to Wide Chase base pitch (-0.22).")
+	car._forward_speed = 0.0
+
+	# Selected mode (Wide Chase) persists through reset_motion_and_camera_at and vehicle exit/re-entry.
+	car._orbit_yaw_offset = 0.9
+	car._orbit_pitch = -0.5
+	car.reset_motion_and_camera_at(Transform3D(Basis(Vector3.UP, 0.4), car.global_position))
+	_check(car.get_camera_mode() == StreetVehicle.CameraMode.CHASE_WIDE, "reset_motion_and_camera_at preserves selected Wide Chase mode.")
+	_check(is_equal_approx(car._orbit_yaw_offset, 0.0) and is_equal_approx(car._orbit_pitch, -0.22), "reset_motion_and_camera_at clears stale orbit to Wide Chase base pitch.")
+
+	car._last_toggle_time = -10.0
+	var exited := car.attempt_exit()
+	_check(exited and not car.is_occupied, "Player exits vehicle cleanly before re-entry test.")
+	car._last_toggle_time = -10.0
+	car.enter_vehicle(world.player)
+	_check(car.is_occupied and car.get_camera_mode() == StreetVehicle.CameraMode.CHASE_WIDE, "Vehicle exit/re-entry preserves selected Wide Chase mode.")
+
+	# Obstruction check in Wide Chase: place a blocking wall 2.2 m behind car.
+	var wall := StaticBody3D.new()
+	var wshape := CollisionShape3D.new()
+	var wbox := BoxShape3D.new()
+	wbox.size = Vector3(6.0, 4.0, 0.4)
+	wshape.shape = wbox
+	wall.add_child(wshape)
+	world.add_child(wall)
+	wall.global_position = car.global_position + car.global_transform.basis.z * 2.2 + Vector3(0.0, 1.5, 0.0)
+	await root.get_tree().physics_frame
+	await root.get_tree().physics_frame
+	for _i in range(30):
+		car._update_camera_obstruction(1.0 / 60.0)
+	_check(car.cam_spring.spring_length <= 2.3 and car.cam_spring.spring_length >= StreetVehicle.MIN_SPRING_LENGTH, "Wide Chase respects wall obstruction raycast down to MIN_SPRING_LENGTH.")
+	wall.free()
+
+	# Ignored while paused.
+	root.get_tree().paused = true
+	car._unhandled_input(ev_c)
+	root.get_tree().paused = false
+	_check(car.get_camera_mode() == StreetVehicle.CameraMode.CHASE_WIDE, "C key ignored while paused.")
+
+	# Cycle wraps back to Standard Chase (0).
+	car._unhandled_input(ev_c)
+	_check(car.get_camera_mode() == StreetVehicle.CameraMode.CHASE_STANDARD, "Third C press wraps back to Standard Chase (0).")
+	_check(emitted.size() == 3, "camera_mode_changed emitted exactly 3 times for 0->1->2->0.")
+
+	# Ignored for AI and Showcase vehicles.
+	var ai_car := StreetVehicle.new()
+	ai_car.ai_controlled = true
+	_check(ai_car.get_camera_mode() == 0, "AI vehicle starts in Standard Chase.")
+	ai_car._unhandled_input(ev_c)
+	_check(ai_car.get_camera_mode() == 0, "C key ignored on AI vehicle.")
+	ai_car.free()
+
+	car.camera_mode_changed.disconnect(cb)
 	await _unmount_city(world, root)

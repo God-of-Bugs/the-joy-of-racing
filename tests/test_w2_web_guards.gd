@@ -30,6 +30,7 @@ func run(root: Window) -> Dictionary:
 	_test_desktop_settings_persistence_preserved()
 	await _test_web_and_desktop_menu_ui_guards_and_focus(root)
 	await _test_web_quit_guard_and_focus_loss_safety(root)
+	await _test_w28_chase_orbit_reset_and_pause_vsync(root)
 	_test_streaming_threaded_loading_policy()
 
 	_cleanup_temp_file()
@@ -110,20 +111,31 @@ func _test_desktop_settings_persistence_preserved() -> void:
 	StreetSettings.reset_to_defaults()
 	_check(not StreetSettings.is_web_platform(), "Desktop override activates Desktop branch.")
 	_check(StreetSettings.should_apply_vsync(), "Desktop keeps VSync configuration enabled.")
+	_check(StreetSettings.DEFAULT_VSYNC_ENABLED and StreetSettings.vsync_enabled, "Desktop defaults VSync to enabled (W2.8).")
 
+	# Missing vsync key in existing ConfigFile defaults to enabled on desktop.
+	var partial_cfg := ConfigFile.new()
+	partial_cfg.set_value("audio", "master_volume_db", -5.0)
+	_check(partial_cfg.save(TEST_SETTINGS_PATH) == OK, "Partial desktop settings fixture created.")
+	StreetSettings.vsync_enabled = false
+	StreetSettings.load_from_path(TEST_SETTINGS_PATH, true)
+	_check(StreetSettings.vsync_enabled, "Desktop missing vsync key falls back to enabled default (W2.8).")
+
+	# Manual desktop override (vsync=false) persists across reset + reload.
 	StreetSettings.master_volume_db = -14.5
 	StreetSettings.mouse_sens_scale = 1.35
 	StreetSettings.fullscreen_enabled = true
-	StreetSettings.vsync_enabled = true
+	StreetSettings.vsync_enabled = false
 	StreetSettings.lighting_preset = 0
 	StreetSettings.save_to_path(TEST_SETTINGS_PATH, true)
 	_check(FileAccess.file_exists(TEST_SETTINGS_PATH), "Desktop save_to_path() still writes ConfigFile.")
 
 	StreetSettings.reset_to_defaults()
+	_check(StreetSettings.vsync_enabled, "Desktop reset_to_defaults() restores VSync enabled default.")
 	StreetSettings.load_from_path(TEST_SETTINGS_PATH, true)
 	_check(is_equal_approx(StreetSettings.master_volume_db, -14.5), "Desktop loads persisted volume.")
 	_check(is_equal_approx(StreetSettings.mouse_sens_scale, 1.35), "Desktop loads persisted sensitivity.")
-	_check(StreetSettings.fullscreen_enabled and StreetSettings.vsync_enabled, "Desktop loads persisted fullscreen and VSync flags.")
+	_check(StreetSettings.fullscreen_enabled and not StreetSettings.vsync_enabled, "Desktop loads persisted fullscreen and manual VSync override (off).")
 	_check(StreetSettings.lighting_preset == 0, "Desktop loads persisted lighting preset.")
 
 	_cleanup_temp_file()
@@ -232,6 +244,67 @@ func _test_web_quit_guard_and_focus_loss_safety(root: Window) -> void:
 	_check(is_instance_valid(game_main) and game_main.current_state == game_main.AppState.MAIN_MENU, "Web PauseMenu quit_requested returns safely to Main Menu.")
 
 	StreetInput.clear_all_virtual_sources()
+	game_main.free()
+	root.get_tree().paused = false
+	StreetSettings.set_web_platform_override(-1)
+	await root.get_tree().process_frame
+
+
+func _test_w28_chase_orbit_reset_and_pause_vsync(root: Window) -> void:
+	StreetSettings.set_web_platform_override(0)
+	StreetSettings.reset_to_defaults()
+	PlayerProfileScript.reset_to_defaults()
+
+	var game_main := GAME_MAIN_SCENE.instantiate()
+	root.add_child(game_main)
+	await root.get_tree().process_frame
+	game_main.enter_street_city("hub")
+	for _i in range(5):
+		await root.get_tree().process_frame
+
+	var world: Node = game_main._active_child
+	var pm: Node = world.get("pause_menu")
+	var veh: StreetVehicle = world.get("vehicle") as StreetVehicle
+	_check(pm != null and veh != null, "W2.8 mounted main city with pause menu and player vehicle.")
+	if pm != null:
+		pm.open_pause()
+		_check(pm.vsync_option.selected == 1, "Pause menu displays VSync On by default on desktop (W2.8).")
+		pm.close_pause()
+		await root.get_tree().process_frame
+		# Toggle desktop VSync manually off via setting + sync check.
+		StreetSettings.vsync_enabled = false
+		pm.open_pause()
+		_check(pm.vsync_option.selected == 0, "Pause menu reflects manual VSync Off override on desktop (W2.8).")
+		pm.close_pause()
+		StreetSettings.vsync_enabled = true
+		await root.get_tree().process_frame
+
+	if veh != null:
+		# Inject stale orbit/pitch/spring state and confirm reset_motion_and_camera_at clears all of it.
+		veh._orbit_yaw_offset = 1.25
+		veh._orbit_pitch = -0.52
+		veh._mouse_look_idle_time = 0.1
+		veh._current_spring_len = 2.1
+		if veh.cam_spring:
+			veh.cam_spring.spring_length = 2.1
+		if veh.cam_pivot:
+			veh.cam_pivot.rotation = Vector3(-0.52, 1.25, 0.0)
+		var target_xf := Transform3D(Basis(Vector3.UP, 0.75), veh.global_position)
+		veh.reset_motion_and_camera_at(target_xf)
+		_check(is_equal_approx(veh._orbit_yaw_offset, 0.0), "reset_motion_and_camera_at clears stale _orbit_yaw_offset.")
+		_check(is_equal_approx(veh._orbit_pitch, -0.18), "reset_motion_and_camera_at resets stale _orbit_pitch.")
+		_check(veh._mouse_look_idle_time >= 90.0, "reset_motion_and_camera_at resets _mouse_look_idle_time.")
+		_check(is_equal_approx(veh._current_spring_len, StreetVehicle.BASE_SPRING_LENGTH), "reset_motion_and_camera_at restores spring length.")
+		if veh.cam_pivot:
+			_check(is_equal_approx(veh.cam_pivot.rotation.x, -0.18) and is_equal_approx(veh.cam_pivot.rotation.y, 0.0), "reset_motion_and_camera_at aligns cam_pivot immediately.")
+
+		# Verify direct reset_chase_orbit() clears stale state on re-entry as well.
+		veh._orbit_yaw_offset = -0.9
+		veh._orbit_pitch = -0.45
+		veh.reset_chase_orbit()
+		_check(is_equal_approx(veh._orbit_yaw_offset, 0.0) and is_equal_approx(veh._orbit_pitch, -0.18), "reset_chase_orbit clears stale yaw/pitch.")
+		_check(is_equal_approx(veh._chase_world_yaw, veh.rotation.y) and is_equal_approx(veh._prev_car_yaw, veh.rotation.y), "reset_chase_orbit aligns chase yaw with vehicle heading.")
+
 	game_main.free()
 	root.get_tree().paused = false
 	StreetSettings.set_web_platform_override(-1)
