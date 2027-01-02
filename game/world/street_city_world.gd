@@ -325,6 +325,8 @@ func spawn_player_vehicle(
 			old_car.notice_requested.disconnect(_on_vehicle_notice_requested)
 		if old_car.has_signal("collision_impact") and old_car.collision_impact.is_connected(_on_player_vehicle_collision):
 			old_car.collision_impact.disconnect(_on_player_vehicle_collision)
+		if old_car.has_signal("camera_mode_changed") and old_car.camera_mode_changed.is_connected(_on_vehicle_camera_mode_changed):
+			old_car.camera_mode_changed.disconnect(_on_vehicle_camera_mode_changed)
 		if old_car.is_in_group("vehicle"):
 			old_car.remove_from_group("vehicle")
 		old_car.queue_free()
@@ -334,6 +336,8 @@ func spawn_player_vehicle(
 		vehicle.notice_requested.connect(_on_vehicle_notice_requested)
 	if vehicle.has_signal("collision_impact") and not vehicle.collision_impact.is_connected(_on_player_vehicle_collision):
 		vehicle.collision_impact.connect(_on_player_vehicle_collision)
+	if vehicle.has_signal("camera_mode_changed") and not vehicle.camera_mode_changed.is_connected(_on_vehicle_camera_mode_changed):
+		vehicle.camera_mode_changed.connect(_on_vehicle_camera_mode_changed)
 	if lighting and "current_night_factor" in lighting and vehicle.has_method("set_night_factor"):
 		vehicle.set_night_factor(float(lighting.get("current_night_factor")))
 	if race_manager and not race_manager._racers.is_empty():
@@ -390,6 +394,11 @@ func _on_player_vehicle_collision(collider: Object, closing_speed_mps: float, co
 func _on_vehicle_notice_requested(msg: String) -> void:
 	if city_hud:
 		city_hud.show_notice(msg, 2.8)
+
+
+func _on_vehicle_camera_mode_changed(_mode_idx: int, mode_name: String) -> void:
+	if city_hud:
+		city_hud.show_notice("CAMERA // %s" % mode_name, 1.8)
 
 
 func _spawn_showroom_entrance() -> void:

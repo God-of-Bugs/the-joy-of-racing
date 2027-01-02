@@ -7,7 +7,7 @@ enum Preset { DAY, SUNSET, NIGHT }
 
 signal lighting_preset_changed(preset: int, night_factor: float)
 
-@export var initial_preset: Preset = Preset.NIGHT
+@export var initial_preset: Preset = Preset.SUNSET
 @export var world_environment: WorldEnvironment
 @export var sun_light: DirectionalLight3D
 @export var allow_debug_hotkeys: bool = false
@@ -116,7 +116,7 @@ func apply_preset(preset: Preset) -> void:
 				env.glow_enabled = false
 
 		Preset.SUNSET:
-			current_preset_name = "Sunset"
+			current_preset_name = "Dusk (Golden)"
 			night_factor = 0.55
 			if sun_light:
 				sun_light.rotation_degrees = Vector3(-16.0, 58.0, 0.0)
@@ -132,13 +132,13 @@ func apply_preset(preset: Preset) -> void:
 				env.ambient_light_sky_contribution = 0.52
 				env.ambient_light_energy = 0.85
 				env.tonemap_exposure = 1.0
-				env.tonemap_white = 1.0
-				env.fog_light_color = Color(0.62, 0.44, 0.36)
-				env.fog_density = 0.0065
+				env.tonemap_white = 1.25
+				env.fog_light_color = Color(0.70, 0.50, 0.38)
+				env.fog_density = 0.0042
 				env.glow_enabled = true
-				env.glow_intensity = 0.22
+				env.glow_intensity = 0.18
 				env.glow_strength = 0.72
-				env.glow_bloom = 0.04
+				env.glow_bloom = 0.03
 				env.glow_hdr_threshold = 1.1
 
 		Preset.NIGHT:

@@ -314,6 +314,12 @@ func _test_w29_camera_mode_cycling(root: Node) -> void:
 	_check(car.get_camera_mode() == StreetVehicle.CameraMode.CHASE_STANDARD, "New vehicle defaults to Standard Chase (0).")
 	_check(car.get_camera_mode_name() == "Standard Chase", "Default camera mode name is Standard Chase.")
 
+	# J1-A: Golden Dusk default atmosphere, HUD [C] Cam / [L] Dusk hints, and camera_mode_changed wiring.
+	_check(world.lighting != null and int(world.lighting.current_preset) == 1, "City boots in Golden Dusk (Preset.SUNSET = 1) by default (J1-A).")
+	_check(world.city_hud != null and world.city_hud.lighting_lbl != null and world.city_hud.lighting_lbl.text.contains("[C] Cam"), "HUD hints include [C] Cam (J1-A).")
+	_check(world.city_hud != null and world.city_hud.lighting_lbl != null and world.city_hud.lighting_lbl.text.contains("[L] Dusk"), "HUD hints display [L] Dusk by default (J1-A).")
+	_check(car.camera_mode_changed.is_connected(world._on_vehicle_camera_mode_changed), "StreetCityWorld connects player vehicle camera_mode_changed (J1-A).")
+
 	# C key ignored while unoccupied.
 	var ev_c := InputEventKey.new()
 	ev_c.keycode = KEY_C
@@ -339,6 +345,7 @@ func _test_w29_camera_mode_cycling(root: Node) -> void:
 	# Cycle 0 -> 1 (Close) -> 2 (Wide) -> 0 (Standard)
 	car._unhandled_input(ev_c)
 	_check(car.get_camera_mode() == StreetVehicle.CameraMode.CHASE_CLOSE, "First C press selects Close Chase (1).")
+	_check(world.city_hud != null and world.city_hud.notice_lbl != null and world.city_hud.notice_lbl.text == "CAMERA // Close Chase", "C press shows live CAMERA // Close Chase HUD notice (J1-A).")
 	# Confirm smooth transition (spring length does not snap instantaneously).
 	var len_after_switch := car.cam_spring.spring_length
 	_check(len_after_switch > 3.5 and len_after_switch <= 4.81, "Close Chase transition interpolates smoothly without snapping.")

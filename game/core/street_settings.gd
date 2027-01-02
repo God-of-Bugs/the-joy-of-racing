@@ -18,7 +18,8 @@ const MAX_MOUSE_SENS_SCALE := 2.0
 
 const DEFAULT_FULLSCREEN := false
 const DEFAULT_VSYNC_ENABLED := true
-const DEFAULT_LIGHTING_PRESET := 2 # StreetLightingController.Preset.NIGHT
+const DEFAULT_LIGHTING_PRESET := 1 # StreetLightingController.Preset.SUNSET (Golden Dusk)
+const LIGHTING_DEFAULT_VERSION := 1 # Bump when changing the default launch atmosphere.
 const DEFAULT_HORN_JOY_BUTTON := JOY_BUTTON_Y
 
 static var master_volume_db: float = DEFAULT_MASTER_VOLUME_DB
@@ -93,7 +94,11 @@ static func load_from_path(path: String, force_io: bool = false) -> void:
 		mouse_sens_scale = clampf(float(cfg.get_value("controls", "mouse_sens_scale", DEFAULT_MOUSE_SENS_SCALE)), MIN_MOUSE_SENS_SCALE, MAX_MOUSE_SENS_SCALE)
 		fullscreen_enabled = bool(cfg.get_value("display", "fullscreen", DEFAULT_FULLSCREEN))
 		vsync_enabled = bool(cfg.get_value("display", "vsync", DEFAULT_VSYNC_ENABLED))
-		lighting_preset = clampi(int(cfg.get_value("world", "lighting_preset", DEFAULT_LIGHTING_PRESET)), 0, 2)
+		var saved_lighting_ver := int(cfg.get_value("world", "lighting_default_version", 0))
+		if saved_lighting_ver < LIGHTING_DEFAULT_VERSION:
+			lighting_preset = DEFAULT_LIGHTING_PRESET
+		else:
+			lighting_preset = clampi(int(cfg.get_value("world", "lighting_preset", DEFAULT_LIGHTING_PRESET)), 0, 2)
 		horn_joy_button = int(cfg.get_value("controls", "horn_joy_button", DEFAULT_HORN_JOY_BUTTON))
 	_loaded = true
 	apply_runtime_settings(false)
@@ -117,6 +122,7 @@ static func save_to_path(path: String, force_io: bool = false) -> void:
 	cfg.set_value("display", "fullscreen", fullscreen_enabled)
 	cfg.set_value("display", "vsync", vsync_enabled)
 	cfg.set_value("world", "lighting_preset", lighting_preset)
+	cfg.set_value("world", "lighting_default_version", LIGHTING_DEFAULT_VERSION)
 	cfg.save(path)
 
 

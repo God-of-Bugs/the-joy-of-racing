@@ -112,14 +112,35 @@ func _test_desktop_settings_persistence_preserved() -> void:
 	_check(not StreetSettings.is_web_platform(), "Desktop override activates Desktop branch.")
 	_check(StreetSettings.should_apply_vsync(), "Desktop keeps VSync configuration enabled.")
 	_check(StreetSettings.DEFAULT_VSYNC_ENABLED and StreetSettings.vsync_enabled, "Desktop defaults VSync to enabled (W2.8).")
+	_check(StreetSettings.DEFAULT_LIGHTING_PRESET == 1 and StreetSettings.lighting_preset == 1, "Default lighting preset is Golden Dusk (1) (J1-A).")
 
-	# Missing vsync key in existing ConfigFile defaults to enabled on desktop.
+	# Missing vsync/lighting keys in existing ConfigFile default cleanly on desktop.
 	var partial_cfg := ConfigFile.new()
 	partial_cfg.set_value("audio", "master_volume_db", -5.0)
 	_check(partial_cfg.save(TEST_SETTINGS_PATH) == OK, "Partial desktop settings fixture created.")
 	StreetSettings.vsync_enabled = false
+	StreetSettings.lighting_preset = 2
 	StreetSettings.load_from_path(TEST_SETTINGS_PATH, true)
 	_check(StreetSettings.vsync_enabled, "Desktop missing vsync key falls back to enabled default (W2.8).")
+	_check(StreetSettings.lighting_preset == 1, "Desktop missing lighting_preset key falls back to Golden Dusk (1) default (J1-A).")
+
+	# Legacy pre-J1-A ConfigFile (saved lighting_preset=0 without lighting_default_version) migrates to Golden Dusk
+	# while preserving all other user preferences and without deleting the file.
+	var legacy_cfg := ConfigFile.new()
+	legacy_cfg.set_value("audio", "master_volume_db", -7.0)
+	legacy_cfg.set_value("controls", "mouse_sens_scale", 1.3)
+	legacy_cfg.set_value("controls", "horn_joy_button", 3)
+	legacy_cfg.set_value("display", "fullscreen", false)
+	legacy_cfg.set_value("display", "vsync", false)
+	legacy_cfg.set_value("world", "lighting_preset", 0)
+	_check(legacy_cfg.save(TEST_SETTINGS_PATH) == OK, "Legacy pre-J1-A desktop settings fixture created.")
+	StreetSettings.reset_to_defaults()
+	StreetSettings.load_from_path(TEST_SETTINGS_PATH, true)
+	_check(StreetSettings.lighting_preset == 1, "Legacy pre-J1-A DAY preference migrates to Golden Dusk (1) on load.")
+	_check(is_equal_approx(StreetSettings.master_volume_db, -7.0), "Legacy migration preserves master_volume_db.")
+	_check(is_equal_approx(StreetSettings.mouse_sens_scale, 1.3), "Legacy migration preserves mouse_sens_scale.")
+	_check(StreetSettings.horn_joy_button == 3 and not StreetSettings.vsync_enabled, "Legacy migration preserves horn binding and VSync preference.")
+	_check(FileAccess.file_exists(TEST_SETTINGS_PATH), "Legacy migration does not delete settings file.")
 
 	# Manual desktop override (vsync=false) persists across reset + reload.
 	StreetSettings.master_volume_db = -14.5
